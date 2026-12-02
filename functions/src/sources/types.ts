@@ -19,6 +19,10 @@ export interface Candidate {
   canonicalDomain?: string;
   sourceTier?: SourceTier;
   categoryHint?: Category;
+  // The abstract alone, for producers that have one (arXiv). The excerpt
+  // the classifier reads may also carry authors and categories; a gate that
+  // claims to test "title and abstract" tests this.
+  abstract?: string;
   // Declared by the feed, never sniffed from the text: a fact about the
   // source rather than a guess about the item.
   language?: string;

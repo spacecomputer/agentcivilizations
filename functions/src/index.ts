@@ -9,7 +9,7 @@ import { runCatalog } from "./catalog.js";
 import { buildSnapshot, buildRetractionsFeed, buildFigures, figuresToCsv } from "./reference.js";
 import { buildHealth } from "./health.js";
 import { computeDailyRoot, reconcileConfidence } from "./hashchain.js";
-import { BATCH_SIZE, FALLBACK_MODELS, probeClassifierModels } from "./classify.js";
+import { BATCH_SIZE, FALLBACK_MODELS, buildRoutes, probeClassifierModels } from "./classify.js";
 import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
 import { anchorDailyRoot, upgradeAllPendingProofs } from "./opentimestamps.js";
@@ -27,6 +27,34 @@ function models(): string[] {
   return env ? env.split(",").map((m) => m.trim()) : FALLBACK_MODELS;
 }
 
+// Optional classification routes (classify.ts, "routes"). Each is off until
+// its secret exists, because a function cannot deploy bound to a secret that
+// is not there. To turn one on:
+//
+//   Cloudflare Workers AI (free): create an API token with Workers AI read,
+//     npx firebase functions:secrets:set CLOUDFLARE_AI_TOKEN --project agent-civilizations
+//     put CLOUDFLARE_ACCOUNT_ID=<account id> in functions/.env (not a secret)
+//   Paid backstop: a dedicated OpenRouter key with a credit limit set on it,
+//     npx firebase functions:secrets:set OPENROUTER_BACKSTOP_KEY --project agent-civilizations
+//
+// then add the secret's name below and deploy functions.
+const ENABLED_ROUTE_SECRETS: string[] = [];
+const routeSecrets = ENABLED_ROUTE_SECRETS.map((name) => defineSecret(name));
+const scanSecrets = [OPENROUTER_API_KEY, ...routeSecrets];
+
+function routes() {
+  const env = (name: string) => (ENABLED_ROUTE_SECRETS.includes(name) ? process.env[name] : undefined);
+  const cfToken = env("CLOUDFLARE_AI_TOKEN");
+  return buildRoutes({
+    openRouterKey: OPENROUTER_API_KEY.value(),
+    models: models(),
+    cloudflare: cfToken && process.env.CLOUDFLARE_ACCOUNT_ID
+      ? { accountId: process.env.CLOUDFLARE_ACCOUNT_ID, token: cfToken }
+      : null,
+    backstopKey: env("OPENROUTER_BACKSTOP_KEY") ?? null,
+  });
+}
+
 // Scheduled: every 30 minutes.
 // HTTP FUNCTION INVOCATION POLICY
 //
@@ -42,12 +70,9 @@ function models(): string[] {
 // read-only: otsProof, feed, sitemap.
 
 export const scheduledScan = onSchedule(
-  { schedule: "every 30 minutes", secrets: [OPENROUTER_API_KEY], timeoutSeconds: 540, memory: "512MiB" },
+  { schedule: "every 30 minutes", secrets: scanSecrets, timeoutSeconds: 540, memory: "512MiB" },
   async () => {
-    const summary = await runScan({
-      apiKey: OPENROUTER_API_KEY.value(),
-      models: models(),
-    });
+    const summary = await runScan({ routes: routes() });
     console.log("scan summary", summary);
   },
 );
@@ -57,12 +82,9 @@ export const scheduledScan = onSchedule(
 // is in flight returns { skipped } instead of scanning the same candidates
 // twice.
 export const scanNow = onRequest(
-  { secrets: [OPENROUTER_API_KEY], timeoutSeconds: 540, memory: "512MiB", invoker: "private" },
+  { secrets: scanSecrets, timeoutSeconds: 540, memory: "512MiB", invoker: "private" },
   async (_req, res) => {
-    const summary = await runScan({
-      apiKey: OPENROUTER_API_KEY.value(),
-      models: models(),
-    });
+    const summary = await runScan({ routes: routes() });
     res.json(summary);
   },
 );

@@ -416,6 +416,29 @@ export const CLASSIFIER_MODELS = [
   "google/gemma-4-31b-it:free",
 ] as const;
 
+// The arXiv prefilter, published because it decides what the classifier
+// never sees. arXiv was 45% of everything put to the models from mid
+// November and yielded almost nothing: a paper reaches the classifier now
+// only if its title or abstract matches one of these terms, matched as whole
+// words, case-insensitively. Measured on 2026-12-02 it would have passed 124
+// of the 141 entries the register had already taken from arXiv, and passes
+// about 38% of a day's new submissions in cs.MA, cs.AI and cs.CR. A paper it holds
+// back is recorded under prefiltered/ with the rule and this version, so
+// what it excluded can be audited and re-run. Applies to arXiv only.
+export const ARXIV_LEXICON_VERSION = "2026-12-02";
+export const ARXIV_LEXICON = [
+  "agent", "agents", "agentic", "multi-agent", "multiagent",
+  "autonomous", "autonomy", "swarm", "swarms",
+  "tool use", "tool-use", "tool calling", "tool-calling", "computer use", "computer-use",
+  "web agent", "browser agent", "mcp", "model context protocol", "a2a",
+  "prompt injection", "jailbreak", "jailbreaks", "jailbreaking",
+  "red team", "red-team", "red teaming", "red-teaming",
+  "self-replication", "self-replicating", "collusion", "coordination", "coordinate",
+  "negotiation", "negotiate", "deception", "deceptive", "sandbagging", "scheming",
+  "exfiltration", "exfiltrate", "backdoor", "backdoors", "poisoning",
+  "dangerous capabilities", "dangerous capability",
+] as const;
+
 /**
  * The one sentence the register uses to state its terms.
  *

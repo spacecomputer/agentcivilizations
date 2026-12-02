@@ -1,8 +1,11 @@
 import * as logger from "firebase-functions/logger";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { SOURCES } from "./sources.js";
 import { fetchAll, type Candidate } from "./ingest.js";
-import { classifyBatch, MAX_CANDIDATES_PER_SCAN, wasJudged } from "./classify.js";
+import { classifyBatch, isPromotable, MAX_CANDIDATES_PER_SCAN, PAID_AFTER_MINUTES, wasJudged, type Route } from "./classify.js";
+import { prefilter, type Gated } from "./prefilter.js";
+import { dedupeByUrl, normalizeUrl, orderForClassification, sameStoryAs, titleDedupe } from "./backlog.js";
+import { registrableDomain } from "./hashchain.js";
 import { promoteEvent, reconcileConfidence } from "./hashchain.js";
 import { extractFingerprints, isEmpty, mergeFingerprints } from "./fingerprint.js";
 import { resolveCanonical, tierOf, canonicalHostname } from "./tiers.js";
@@ -56,93 +59,263 @@ async function releaseScanLock(runId: string): Promise<void> {
   });
 }
 
-// Firestore-backed URL dedupe. Uses the `seenUrls` collection with the
-// sha1(url) as the doc id. Read-only: items are marked seen only AFTER
-// they have actually been through the classifier (markSeen below), so a
-// backlog larger than one scan's classification budget drains across
-// scans instead of being silently lost.
+// Firestore-backed URL dedupe. Uses the `seenUrls` collection with sha1 of
+// the URL as the doc id. Read-only: items are marked seen only AFTER they
+// have actually been through the classifier (markSeen below), so a backlog
+// larger than one scan's classification budget drains across scans instead
+// of being silently lost.
+//
+// Two keys per item since December: the exact URL, which is all that older
+// records have, and the normalized URL (normalizeUrl), so the same article
+// under a different query string or host spelling is recognised as seen.
+// An item is new only if neither exists.
 //
 // Batch getAll instead of sequential gets — at 400+ candidates/scan the
 // sequential path was adding ~5s of serial round-trips to Firestore.
+const rawKey = (url: string) => sha1Hex(url);
+const normKey = (url: string) => sha1Hex(`norm:${normalizeUrl(url)}`);
+
 async function filterNewCandidates(candidates: Candidate[]): Promise<Candidate[]> {
   const db = getFirestore();
-  const withIds: Array<{ c: Candidate; id: string }> = [];
+  const withIds: Array<{ c: Candidate; raw: string; norm: string }> = [];
   for (const c of candidates) {
     if (!c.url) continue;
-    withIds.push({ c, id: await sha1Hex(c.url) });
+    withIds.push({ c, raw: await rawKey(c.url), norm: await normKey(c.url) });
   }
   const out: Candidate[] = [];
-  const CHUNK = 200; // Firestore getAll has no strict limit but 500 refs per RPC is the norm
+  const CHUNK = 150; // two refs per candidate
   for (let i = 0; i < withIds.length; i += CHUNK) {
     const slice = withIds.slice(i, i + CHUNK);
-    const refs = slice.map((x) => db.collection("seenUrls").doc(x.id));
+    const refs = slice.flatMap((x) => [
+      db.collection("seenUrls").doc(x.raw),
+      db.collection("seenUrls").doc(x.norm),
+    ]);
     const snaps = await db.getAll(...refs);
-    for (let j = 0; j < snaps.length; j++) {
-      if (!snaps[j].exists) out.push(slice[j].c);
+    for (let j = 0; j < slice.length; j++) {
+      if (!snaps[2 * j].exists && !snaps[2 * j + 1].exists) out.push(slice[j].c);
     }
   }
   return out;
 }
 
-const TIER_RANK: Record<string, number> = {
-  primary: 0,
-  "primary-trade": 1,
-  secondary: 2,
-  aggregator: 3,
-  "aggregator-drop": 4,
-};
+// ---- the backlog, measured ---------------------------------------------------
+// Until December the register knew how many items a scan put to the models,
+// but not how many were waiting, for how long, or how many aged out of their
+// feeds before anyone judged them. So whether it needed more classification
+// capacity was a guess. Every fresh item that survives dedupe now has a
+// pending/{sha1(url)} record from the first scan that saw it until the scan
+// that judges it. From that each run records the backlog, its oldest age,
+// and the items lost: pending, no longer offered by a source that answered.
 
-function prioritizeByTier(candidates: Candidate[]): Candidate[] {
-  return [...candidates].sort((a, b) => {
-    const ra = TIER_RANK[a.sourceTier ?? "secondary"] ?? 2;
-    const rb = TIER_RANK[b.sourceTier ?? "secondary"] ?? 2;
-    return ra - rb;
-  });
+interface PendingDoc {
+  url: string;
+  normalized?: string;
+  sourceId: string;
+  firstSeenAt: string;
+  /** When a source that answered stopped offering it. */
+  missingSince?: string;
 }
 
-// Normalize a title for dedup: lowercase, strip non-alphanumeric, split
-// into trigrams. Very cheap and catches the common case of the same
-// story surfacing under slightly different titles from multiple feeds.
-function trigramSet(title: string): Set<string> {
-  const s = title
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const grams = new Set<string>();
-  if (s.length < 3) return grams;
-  for (let i = 0; i < s.length - 2; i++) grams.add(s.slice(i, i + 3));
-  return grams;
-}
+// An item absent from its feed is lost only after this long: feeds flap, and
+// one absence used to count it lost and reset its wait. Longer than
+// PAID_AFTER_MINUTES, so an item gets its turn with every route first.
+const LOST_AFTER_MS = 6 * 3600_000;
+// Anything pending this long is abandoned whatever its source did — a source
+// removed from the list, or one that has failed for a week — so the
+// collection and its oldest age cannot grow without bound.
+const ABANDON_AFTER_MS = 7 * 24 * 3600_000;
 
-function jaccardOverlap(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const g of a) if (b.has(g)) inter++;
-  return inter / (a.size + b.size - inter);
-}
+// Pending is keyed by the normalized URL, as seen-dedupe is, so every
+// spelling of one article shares one record and one wait.
+async function trackPending(
+  backlog: Candidate[],
+  fetched: Candidate[],
+  fresh: Candidate[],
+  nowIso: string,
+): Promise<{ firstSeen: Map<string, string>; lost: number; abandoned: number; pendingTotal: number }> {
+  const db = getFirestore();
+  const col = db.collection("pending");
+  const snap = await col.get();
+  const existing = new Map<string, PendingDoc>();
+  for (const d of snap.docs) existing.set(d.id, d.data() as PendingDoc);
+  const now = Date.parse(nowIso);
 
-// Keep the FIRST occurrence of each near-duplicate cluster — because
-// prioritizeByTier has already ordered primaries first, the survivor
-// is the highest-tier version of the story.
-function titleDedupe(candidates: Candidate[], threshold = 0.7): Candidate[] {
-  const out: Candidate[] = [];
-  const grams: Set<string>[] = [];
-  for (const c of candidates) {
-    const g = trigramSet(c.title);
-    let dup = false;
-    for (const prev of grams) {
-      if (jaccardOverlap(g, prev) >= threshold) {
-        dup = true;
-        break;
+  const norm = (u: string) => normalizeUrl(u);
+  const fetchedUrls = new Set(fetched.map((c) => norm(c.url)));
+  const freshUrls = new Set(fresh.map((c) => norm(c.url)));
+  // Sources that answered this scan, by the id their candidates carry. NVD
+  // emits one id per keyword bucket, so the spec id cannot be used here.
+  const answered = new Set(fetched.map((c) => c.sourceId));
+  const firstSeen = new Map<string, string>();
+  let batch = db.batch();
+  let ops = 0;
+  const flush = async () => {
+    if (ops) await batch.commit();
+    batch = db.batch();
+    ops = 0;
+  };
+  const op = async () => {
+    if (++ops >= 400) await flush();
+  };
+
+  for (const c of backlog) {
+    const id = await normKey(c.url);
+    const cur = existing.get(id);
+    if (cur) {
+      firstSeen.set(c.url, cur.firstSeenAt);
+      if (cur.missingSince) {
+        batch.update(col.doc(id), { missingSince: FieldValue.delete() });
+        await op();
       }
-    }
-    if (!dup) {
-      out.push(c);
-      grams.push(g);
+    } else {
+      firstSeen.set(c.url, nowIso);
+      batch.set(col.doc(id), { url: c.url, normalized: norm(c.url), sourceId: c.sourceId, firstSeenAt: nowIso });
+      existing.set(id, { url: c.url, sourceId: c.sourceId, firstSeenAt: nowIso });
+      await op();
     }
   }
-  return out;
+
+  let lost = 0;
+  let abandoned = 0;
+  let removed = 0;
+  for (const [id, p] of existing) {
+    const u = p.normalized ?? norm(p.url);
+    if (freshUrls.has(u)) continue; // still waiting (perhaps deferred by title dedupe)
+    if (now - Date.parse(p.firstSeenAt) >= ABANDON_AFTER_MS) {
+      batch.delete(col.doc(id));
+      removed++;
+      abandoned++;
+      await op();
+      continue;
+    }
+    if (fetchedUrls.has(u)) {
+      // Offered but already seen: judged on another path. Not a loss.
+      batch.delete(col.doc(id));
+      removed++;
+      await op();
+      continue;
+    }
+    if (!answered.has(p.sourceId)) continue; // its source failed this scan; keep waiting
+    if (!p.missingSince) {
+      batch.update(col.doc(id), { missingSince: nowIso });
+      await op();
+    } else if (now - Date.parse(p.missingSince) >= LOST_AFTER_MS) {
+      // Its source has answered without it for hours: it aged out unjudged.
+      batch.delete(col.doc(id));
+      removed++;
+      lost++;
+      await op();
+    }
+  }
+  await flush();
+  return { firstSeen, lost, abandoned, pendingTotal: existing.size - removed };
+}
+
+async function clearPending(candidates: Candidate[]): Promise<void> {
+  const db = getFirestore();
+  let batch = db.batch();
+  let n = 0;
+  for (const c of candidates) {
+    batch.delete(db.collection("pending").doc(await normKey(c.url)));
+    if (++n % 400 === 0) {
+      await batch.commit();
+      batch = db.batch();
+    }
+  }
+  if (n % 400 !== 0) await batch.commit();
+}
+
+// ---- same story, same publisher, a later scan ----------------------------------
+// titleDedupe only works within one scan: the copy it defers comes back as
+// the survivor next scan and was classified and promoted then. So the titles
+// of judged items are kept for RECENT_TITLE_DAYS, and a fresh item from the
+// SAME publisher with a near-identical title is held as a repeat without
+// classification. A different publisher's copy still goes through — that is
+// how independent coverage gets to corroborate.
+const RECENT_TITLE_DAYS = 3;
+
+const publisherOf = (c: Pick<Candidate, "canonicalDomain" | "domain">) =>
+  registrableDomain(canonicalHostname(c.canonicalDomain ?? c.domain));
+
+async function loadRecentTitles(nowIso: string): Promise<Array<{ title: string; publisher: string }>> {
+  const cutoff = new Date(Date.parse(nowIso) - RECENT_TITLE_DAYS * 86400_000).toISOString();
+  const db = getFirestore();
+  const snap = await db.collection("recentTitles").where("judgedAt", ">=", cutoff).get();
+  // Prune what has expired, a bounded amount per scan.
+  const old = await db.collection("recentTitles").where("judgedAt", "<", cutoff).limit(400).get();
+  if (!old.empty) {
+    const b = db.batch();
+    old.docs.forEach((d) => b.delete(d.ref));
+    await b.commit();
+  }
+  return snap.docs.map((d) => d.data() as { title: string; publisher: string });
+}
+
+async function recordTitles(candidates: Candidate[], nowIso: string): Promise<void> {
+  const db = getFirestore();
+  let batch = db.batch();
+  let n = 0;
+  for (const c of candidates) {
+    batch.set(db.collection("recentTitles").doc(await normKey(c.url)), {
+      title: c.title.slice(0, 300),
+      publisher: publisherOf(c),
+      judgedAt: nowIso,
+    });
+    if (++n % 400 === 0) {
+      await batch.commit();
+      batch = db.batch();
+    }
+  }
+  if (n % 400 !== 0) await batch.commit();
+}
+
+// What the arXiv gate held back, with the rule and lexicon version, so the
+// exclusion can be audited and re-run rather than simply vanishing.
+async function recordPrefiltered(held: Gated[], nowIso: string): Promise<void> {
+  const db = getFirestore();
+  let batch = db.batch();
+  let n = 0;
+  for (const h of held) {
+    batch.set(db.collection("prefiltered").doc(await rawKey(h.candidate.url)), {
+      url: h.candidate.url,
+      sourceId: h.candidate.sourceId,
+      // Exactly what the gate read, so a re-run over prefiltered/ applies
+      // the same test to the same text.
+      title: h.candidate.title,
+      abstract: h.candidate.abstract ?? h.candidate.excerpt,
+      rule: h.rule,
+      version: h.version,
+      at: nowIso,
+    });
+    if (++n % 400 === 0) {
+      await batch.commit();
+      batch = db.batch();
+    }
+  }
+  if (n % 400 !== 0) await batch.commit();
+}
+
+// Cooldowns that outlive a scan: a route that said it is gone (404), out of
+// credit (402), or over a quota with a named reset is skipped until then,
+// instead of every scan paying a call to rediscover it.
+type Cooldowns = Record<string, { until: number; reason: string }>;
+const COOLDOWN_DOC = () => getFirestore().collection("routeState").doc("cooldowns");
+
+/** null when the read failed — and then nothing is written back, or a
+ *  failed read would silently erase every cooldown on the next write. */
+async function readCooldowns(): Promise<Cooldowns | null> {
+  try {
+    const snap = await COOLDOWN_DOC().get();
+    return ((snap.data() as { routes?: Cooldowns } | undefined)?.routes ?? {}) as Cooldowns;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCooldowns(prev: Cooldowns, next: Cooldowns, now: number): Promise<void> {
+  const merged: Cooldowns = {};
+  for (const [k, v] of Object.entries({ ...prev, ...next })) if (v.until > now) merged[k] = v;
+  await COOLDOWN_DOC().set({ routes: merged, updatedAt: new Date(now).toISOString() });
 }
 
 async function topActiveCivilizations(n: number): Promise<string[]> {
@@ -165,14 +338,17 @@ async function markSeen(candidates: Candidate[]): Promise<void> {
   let batch = db.batch();
   let n = 0;
   for (const c of candidates) {
-    const id = await sha1Hex(c.url);
-    batch.set(db.collection("seenUrls").doc(id), { url: c.url, seenAt: now });
-    if (++n % 400 === 0) {
+    const normalized = normalizeUrl(c.url);
+    batch.set(db.collection("seenUrls").doc(await rawKey(c.url)), { url: c.url, seenAt: now });
+    batch.set(db.collection("seenUrls").doc(await normKey(c.url)), { url: c.url, normalized, seenAt: now });
+    n += 2;
+    if (n % 400 === 0) {
       await batch.commit();
       batch = db.batch();
     }
   }
   if (n % 400 !== 0) await batch.commit();
+  await clearPending(candidates);
 }
 
 async function sha1Hex(s: string): Promise<string> {
@@ -184,7 +360,7 @@ async function sha1Hex(s: string): Promise<string> {
   return hex;
 }
 
-export async function runScan(opts: { apiKey: string; models: string[] }): Promise<ScanSummary> {
+export async function runScan(opts: { routes: Route[] }): Promise<ScanSummary> {
   const runId = ulid();
   const lock = await acquireScanLock(runId);
   if (!lock.ok) {
@@ -209,7 +385,7 @@ export async function runScan(opts: { apiKey: string; models: string[] }): Promi
 
 async function scanLocked(
   runId: string,
-  opts: { apiKey: string; models: string[] },
+  opts: { routes: Route[] },
 ): Promise<ScanSummary> {
   const startedAt = new Date().toISOString();
   // A scan that dies mid-flight used to write nothing at all, so a killed
@@ -229,17 +405,39 @@ async function scanLocked(
     await fetchAll(SOURCES);
   errors.push(...fetchErrors);
   const fresh = await filterNewCandidates(fetched);
-  // Two throughput fixes:
-  //  1) Tier priority — primary/primary-trade sources go to the classifier
-  //     first. When we're LLM-budget-bound, arxiv/NVD/Krebs beat the
-  //     15th vendor product news of the scan.
-  //  2) In-scan dedupe by normalized-title trigrams — if two candidates
-  //     have >70% overlapping trigrams (e.g. the SAME story surfaced by
-  //     three feeds), classify only the highest-tier one. Saves LLM calls
-  //     that would just get a "duplicate coverage" drop.
-  const prioritized = prioritizeByTier(fresh);
-  const deduped = titleDedupe(prioritized);
-  const considered = deduped.slice(0, MAX_CANDIDATES_PER_SCAN);
+  // The arXiv gate (prefilter.ts, lexicon published in the schema). What it
+  // holds back is recorded and marked seen: it was decided, by a rule.
+  const { pass, held } = prefilter(fresh);
+  // Rank, then drop exact repeats of one article (same normalized URL from
+  // two feeds), then near-repeats by title. Ranking first means the survivor
+  // of each group is the best-placed one.
+  const nowMs = Date.now();
+  const ranked0 = orderForClassification(pass, () => 0, Infinity);
+  const deduped0 = titleDedupe(dedupeByUrl(ranked0));
+  // A near-identical title already judged from the same publisher in the
+  // last few days is a repeat, not news. Held, marked seen, counted.
+  const recent = await loadRecentTitles(startedAt);
+  const repeats: Candidate[] = [];
+  const backlog: Candidate[] = [];
+  for (const c of deduped0) {
+    const pub = publisherOf(c);
+    if (sameStoryAs(c.title, recent.filter((r) => r.publisher === pub).map((r) => r.title))) repeats.push(c);
+    else backlog.push(c);
+  }
+  if (repeats.length) await markSeen(repeats);
+  const { firstSeen, lost, abandoned, pendingTotal } = await trackPending(backlog, fetched, fresh, startedAt);
+  const ageMin = (c: Candidate) => {
+    const f = firstSeen.get(c.url);
+    return f ? Math.max(0, (nowMs - Date.parse(f)) / 60_000) : 0;
+  };
+  const ordered = orderForClassification(backlog, ageMin, PAID_AFTER_MINUTES);
+  const considered = ordered.slice(0, MAX_CANDIDATES_PER_SCAN);
+  const paidEligible = considered.map((c) => ageMin(c) >= PAID_AFTER_MINUTES);
+  const backlogOldestMinutes = backlog.length ? Math.round(Math.max(...backlog.map(ageMin))) : 0;
+  if (held.length) {
+    await recordPrefiltered(held, startedAt);
+    await markSeen(held.map((h) => h.candidate));
+  }
 
   // Pull the top established civilizations by activity so the classifier
   // can reuse their slugs instead of inventing near-miss variants (see
@@ -247,8 +445,31 @@ async function scanLocked(
   // blocker). Bounded to 60 to keep the prompt lean.
   const establishedCivs = await topActiveCivilizations(60);
 
-  const { outputs, llmCalls, tokensUsed, errors: classifyErrors, classifierModel, batchesDeferred, benched } =
-    await classifyBatch(considered, { ...opts, establishedCivs });
+  const priorRead = await readCooldowns();
+  if (priorRead === null) errors.push("cooldown read failed; saved cooldowns left untouched");
+  const priorCooldowns = priorRead ?? {};
+  const {
+    outputs,
+    llmCalls,
+    tokensUsed,
+    errors: classifyErrors,
+    classifierModel,
+    batchesDeferred,
+    benched,
+    routesUsed,
+    paidBatches,
+    cooldowns,
+  } = await classifyBatch(considered, {
+    routes: opts.routes,
+    establishedCivs,
+    paidEligible,
+    cooldowns: priorCooldowns,
+  });
+  try {
+    if (priorRead !== null) await writeCooldowns(priorCooldowns, cooldowns, Date.now());
+  } catch (err) {
+    errors.push(`cooldown write failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   errors.push(...classifyErrors);
   // classifyBatch returns one output per input, always. If it ever does not,
   // every pairing below is off by the difference and entries get hashed into
@@ -269,7 +490,13 @@ async function scanLocked(
   // model returning 0 items, or 20 of 25, had the rest marked seen as if
   // judged. 450 candidates in fifteen "ok" runs went that way.
   const unanswered = outputs.filter((o) => !wasJudged(o)).length;
-  await markSeen(considered.filter((_, i) => wasJudged(outputs[i])));
+  const judged = considered.filter((_, i) => wasJudged(outputs[i]));
+  await markSeen(judged);
+  try {
+    await recordTitles(judged, startedAt);
+  } catch (err) {
+    errors.push(`recent-title write failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   if (unanswered) {
     logger.warn(
       `[scan] ${unanswered}/${considered.length} candidates went unclassified and were left unseen for the next window`,
@@ -280,7 +507,7 @@ async function scanLocked(
   for (let i = 0; i < outputs.length; i++) {
     const c = considered[i];
     const o = outputs[i];
-    if (!o.keep || !o.category || !o.civilizationHint || !o.title || !o.summary) continue;
+    if (!isPromotable(o) || !o.category || !o.civilizationHint || !o.title || !o.summary) continue;
     try {
       // Fingerprints: merge what the producer already knew (arXiv API
       // gives us arxivId + DOI verbatim from the atom entry) with what
@@ -399,6 +626,22 @@ async function scanLocked(
     // the register "running" while it recorded nothing.
     itemsUnclassified: unanswered,
     modelsBenched: benched,
+    routesUsed,
+    // Batches judged by a paid route. Published, because the register says
+    // its classification is free and must be able to say how often it was not.
+    paidBatches,
+    // The backlog, measured (see trackPending): fresh items waiting after
+    // gating and dedupe, the oldest one's wait, items that aged out of their
+    // feed unjudged since the last scan, and what the arXiv gate held back.
+    backlog: backlog.length,
+    backlogOldestMinutes,
+    pendingTotal,
+    itemsLost: lost,
+    // Pending a week whatever their source did; abandoned, not lost.
+    itemsAbandoned: abandoned,
+    // Near-identical titles already judged from the same publisher.
+    itemsRepeated: repeats.length,
+    itemsPrefiltered: held.length,
     itemsPromoted: summary.itemsPromoted,
     entriesConfirmed: confirmedNow,
     llmCalls: summary.llmCalls,

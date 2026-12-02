@@ -66,6 +66,18 @@ export interface Health {
   windowConsidered: number;
   windowUnclassified: number;
   unclassifiedFraction: number | null;
+  /**
+   * The backlog as the last finished scan measured it: fresh items waiting
+   * after gating and dedupe, how long the oldest has waited, and items that
+   * aged out of their feed unjudged in the window. Informational for now —
+   * two days of these decide whether the register needs paid capacity.
+   */
+  backlog: number | null;
+  backlogOldestMinutes: number | null;
+  itemsLostInWindow: number;
+  /** Batches judged by a paid route in the window, and their share. */
+  paidBatchesInWindow: number;
+  paidShareInWindow: number | null;
   thresholds: {
     scanEveryMinutes: number;
     scansStalledAfterMinutes: number;
@@ -159,6 +171,19 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
   );
 
   const win = unclassifiedInWindow(runs, now);
+  const inWindow = runs.filter(
+    (r) => typeof r.finishedAt === "string" && (mins(r.finishedAt as string, now) ?? Infinity) <= CLASSIFIER_STALE_MINUTES,
+  );
+  const num = (v: unknown) => (typeof v === "number" ? v : 0);
+  const itemsLostInWindow = inWindow.reduce((a, r) => a + num(r.itemsLost), 0);
+  const paidBatchesInWindow = inWindow.reduce((a, r) => a + num(r.paidBatches), 0);
+  const batchesInWindow = inWindow.reduce(
+    (a, r) => a + Object.values((r.routesUsed ?? {}) as Record<string, number>).reduce((x, y) => x + y, 0),
+    0,
+  );
+  const backlog = typeof lastFinished?.backlog === "number" ? (lastFinished.backlog as number) : null;
+  const backlogOldestMinutes =
+    typeof lastFinished?.backlogOldestMinutes === "number" ? (lastFinished.backlogOldestMinutes as number) : null;
   const unclassifiedFraction = win.considered
     ? Math.round((win.unclassified / win.considered) * 100) / 100
     : null;
@@ -213,6 +238,11 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     windowConsidered: win.considered,
     windowUnclassified: win.unclassified,
     unclassifiedFraction,
+    backlog,
+    backlogOldestMinutes,
+    itemsLostInWindow,
+    paidBatchesInWindow,
+    paidShareInWindow: batchesInWindow ? Math.round((paidBatchesInWindow / batchesInWindow) * 100) / 100 : null,
     thresholds: {
       scanEveryMinutes: SCAN_EVERY_MINUTES,
       scansStalledAfterMinutes: SCAN_STALE_MINUTES,

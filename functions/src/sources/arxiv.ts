@@ -138,6 +138,7 @@ function toCandidate(sourceId: string, sourceName: string, p: Paper): Candidate 
     canonicalUrl: link,
     canonicalDomain: "arxiv.org",
     sourceTier: "primary",
+    abstract: p.summary,
     fingerprints: { arxivId, ...(p.doi ? { doi: p.doi } : {}) },
   };
 }

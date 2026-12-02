@@ -1,4 +1,6 @@
 import {
+  ARXIV_LEXICON,
+  ARXIV_LEXICON_VERSION,
   CLASSIFIER_MODELS,
   CORROBORATION_WINDOW_DAYS,
   DISTINCTIVE_ACTOR_FLOOR,
@@ -60,7 +62,7 @@ export default function AboutPage() {
 
       <h3>How an entry is made</h3>
       <p>
-        Every thirty minutes we pull thirty-four public feeds — research
+        Every thirty minutes we pull thirty-seven public feeds — research
         indexes, vulnerability databases, framework release notes, security
         reporting, and news queries, in English, Chinese and Russian —
         discard what we have seen before, and
@@ -83,6 +85,36 @@ export default function AboutPage() {
         see what the classifier saw. A model deciding what enters a public
         record is the weakest link in this system, and we would rather you
         knew which model, on what text.
+      </p>
+      <p>
+        One gate sits in front of the model, and it applies to arXiv alone.
+        Research papers were nearly half of everything the models were asked
+        to judge and almost none became entries, so a paper now reaches the
+        classifier only if its title or abstract contains one of these terms,
+        as a whole word (the gate reads the title and abstract only, not the
+        authors):{" "}
+        {ARXIV_LEXICON.map((t, i) => (
+          <span key={t}>
+            {i > 0 ? ", " : ""}
+            <span className="mono">{t}</span>
+          </span>
+        ))}
+        . When the list was introduced on {ARXIV_LEXICON_VERSION} it would have
+        let through 124 of the 141 entries the register had already taken from
+        arXiv. Every
+        paper it holds back is recorded with the rule and the version of the
+        list, so the exclusion can be audited and run again. Every other
+        source reaches the model ungated.
+      </p>
+      <p>
+        When more arrives than one scan can judge, anything that has waited
+        four hours or more goes first, oldest first; then the rest by source
+        tier, with arXiv last. What a scan does not reach waits for the next,
+        for as long as its feed still offers it. An item that leaves its feed
+        before anyone judges it is lost, and counted: each scan records how
+        many items are waiting, how long the oldest has waited, and how many
+        were lost this way. The current figures are on{" "}
+        <a href="/api/health.json">the health endpoint</a>.
       </p>
 
       <h3>What corroborated means</h3>

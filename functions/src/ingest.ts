@@ -208,6 +208,22 @@ async function fetchFor(source: SourceSpec): Promise<Candidate[]> {
   }
 }
 
+// The newest items a source contributes per scan. Some feeds return their
+// whole archive: in December openai-news returned 1,436 items a scan and
+// huggingface-blog 923, every one an already-seen lookup in Firestore. No
+// source publishes a hundred items in thirty minutes.
+export const MAX_ITEMS_PER_SOURCE = 100;
+
+/** Newest first by publishedAt (undated last), at most `max`. */
+export function newestFirst<T extends { publishedAt?: string }>(items: T[], max = MAX_ITEMS_PER_SOURCE): T[] {
+  if (items.length <= max) return items;
+  const t = (x: T) => {
+    const v = Date.parse(x.publishedAt ?? "");
+    return Number.isFinite(v) ? v : -Infinity;
+  };
+  return [...items].sort((a, b) => t(b) - t(a)).slice(0, max);
+}
+
 export async function fetchAll(sources: SourceSpec[]): Promise<FetcherResult> {
   const results = await Promise.allSettled(sources.map(fetchOne));
   const candidates: Candidate[] = [];
@@ -217,8 +233,9 @@ export async function fetchAll(sources: SourceSpec[]): Promise<FetcherResult> {
     const r = results[i];
     const src = sources[i];
     if (r.status === "fulfilled") {
-      candidates.push(...r.value);
-      perSource[src.id] = r.value.length;
+      const kept = newestFirst(r.value);
+      candidates.push(...kept);
+      perSource[src.id] = kept.length;
     } else {
       const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
       errors.push(`${src.id}: ${msg}`.slice(0, 300));

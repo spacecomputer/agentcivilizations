@@ -13,7 +13,8 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 // 8 and a scan considers 64 — eight batches, which fits the 300-second
 // classification budget even when the slowest model is the one answering.
 // 64 a scan at 48 scans a day is far above the rate new items arrive; what
-// does not fit is deferred unseen, never dropped.
+// does not fit waits unseen for the next scan, for as long as its feed still
+// offers it. scan.ts counts the items that leave their feed unjudged.
 export const BATCH_SIZE = 8;
 // One call may not eat the whole scan, and the scan must leave itself room
 // to record what it did. Both learned the same day: with every model
@@ -63,11 +64,16 @@ For each item you KEEP, propose a civilizationHint: a short slug (kebab-case) fo
 
 STRONG PREFERENCE: reuse a civilization slug from the ESTABLISHED list I provide in the user message (they are the register's currently-tracked persistent groupings). Only invent a new slug when the item is CLEARLY about a distinct new grouping that no established slug covers. Reusing an existing slug for a related event is much better than opening a redundant new file. If none of the established slugs applies, keep the new slug short (2-4 tokens) and prefer the underlying framework/org name over the specific product feature.
 
-Output a STRICT JSON object with one key, "items", holding an array with one object per input item, in the same order:
+Output a STRICT JSON object with one key, "items", holding an array with exactly one object per input item, in the same order.
+
+For an item you REJECT, output only: {"keep": false, "reason": "<at most 12 words>"}
+Most items are rejected, and the short form is all a rejection needs.
+
+For an item you KEEP, output the full object:
 {"items": [
   {
-    "keep": true|false,
-    "category": "coordination"|"security"|"community"|"speculative"|null,
+    "keep": true,
+    "category": "coordination"|"security"|"community"|"speculative",
     "civilizationHint": "<slug>"|null,
     "civilizationName": "<the same grouping, written for a reader>"|null,
     "actors": ["Every named entity in the story — orgs, products, projects, named individuals. Include ALL of them, not just the primary. Corroboration across coverage of the same incident depends on this list being complete: an OpenAI-plus-Hugging-Face story must list BOTH orgs, not just one. Include named researchers when the piece identifies them. Aim for 2-6 actors on any story about an event; a single-actor list is usually a signal you missed an entity."],
@@ -78,35 +84,163 @@ Output a STRICT JSON object with one key, "items", holding an array with one obj
   }
 ]}`;
 
+// ---- routes ---------------------------------------------------------------
+// A route is one model at one provider. The chain is tried in order, free
+// before paid:
+//
+//   1. OpenRouter free models (CLASSIFIER_MODELS). The register's default.
+//   2. Cloudflare Workers AI, free tier — the same Gemma model as the chain,
+//      on an independent provider. Added in December 2026 because the
+//      failure that mattered was never daily capacity (the free chain
+//      judges three to five times what arrives, when it answers) but whole
+//      scans in which every OpenRouter free model refused at once: 10-40 a
+//      day through November, and three days with no entries at all. A second
+//      pool means an outage needs two unrelated providers down together.
+//   3. A paid backstop on OpenRouter, the same Gemma again, used only for
+//      batches holding an item that has waited more than PAID_AFTER_MINUTES,
+//      and capped by the key's own credit limit. It exists so an outage
+//      delays the record by hours rather than losing items that age out of
+//      their feeds.
+//
+// Routes 2 and 3 exist only when their secret is configured (see index.ts).
+// Every scan records how many batches each route judged and how many were
+// paid (scanRuns routesUsed, paidBatches), and health publishes the paid
+// share. Entries themselves do not yet name the route that judged them.
+
+export type Provider = "openrouter" | "cloudflare" | "openrouter-paid";
+
+export interface Route {
+  /** Stable name used in scan records and cooldowns. Free OpenRouter routes
+   *  are the bare model slug, as they always were. */
+  id: string;
+  provider: Provider;
+  model: string;
+  paid: boolean;
+  url: string;
+  key: string;
+  /** Extra request-body fields for this provider. */
+  extra?: Record<string, unknown>;
+  /** Whether the provider accepts response_format json_object. */
+  jsonMode: boolean;
+}
+
+export const CLOUDFLARE_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+export const BACKSTOP_MODEL = "google/gemma-4-26b-a4b-it";
+// Ceiling on what the backstop may be routed to, in $ per million tokens.
+// List price on 2026-12-02 was 0.0765 in / 0.255 out; this refuses a route
+// costing more than about twice that.
+const BACKSTOP_MAX_PRICE = { prompt: 0.15, completion: 0.5 };
+export const PAID_AFTER_MINUTES = 240;
+
+export function openRouterRoute(model: string, key: string): Route {
+  return { id: model, provider: "openrouter", model, paid: false, url: OPENROUTER_URL, key, jsonMode: true };
+}
+
+export function buildRoutes(opts: {
+  openRouterKey: string;
+  models: string[];
+  cloudflare?: { accountId: string; token: string } | null;
+  backstopKey?: string | null;
+}): Route[] {
+  const routes = opts.models.map((m) => openRouterRoute(m, opts.openRouterKey));
+  if (opts.cloudflare?.accountId && opts.cloudflare.token) {
+    routes.push({
+      id: `cloudflare/${CLOUDFLARE_MODEL}`,
+      provider: "cloudflare",
+      model: CLOUDFLARE_MODEL,
+      paid: false,
+      url: `https://api.cloudflare.com/client/v4/accounts/${opts.cloudflare.accountId}/ai/v1/chat/completions`,
+      key: opts.cloudflare.token,
+      // Workers AI documents JSON mode as json_schema only; the prompt
+      // already demands strict JSON and the parser tolerates fences.
+      jsonMode: false,
+      // Workers AI's default output budget is 256 tokens, which cuts off a
+      // batch of eight mid-array. Not set globally: the reasoning models on
+      // OpenRouter spend output tokens thinking, and a cap would starve them.
+      extra: { max_tokens: 2048 },
+    });
+  }
+  if (opts.backstopKey) {
+    routes.push({
+      id: `paid/${BACKSTOP_MODEL}`,
+      provider: "openrouter-paid",
+      model: BACKSTOP_MODEL,
+      paid: true,
+      url: OPENROUTER_URL,
+      key: opts.backstopKey,
+      extra: { provider: { max_price: BACKSTOP_MAX_PRICE, allow_fallbacks: true } },
+      jsonMode: true,
+    });
+  }
+  return routes;
+}
+
 export interface ClassifyResult {
   outputs: ClassificationOutput[];
   llmCalls: number;
   tokensUsed: number;
   errors: string[];
   /**
-   * Which model actually answered, or null when every model in the chain
-   * refused. This is the difference between "a quiet news day" and "the
-   * classifier is down", and without it the two look identical from
-   * outside: both are a scan that promoted nothing.
+   * Which route actually answered (the last to answer, when several did), or
+   * null when every route refused. This is the difference between "a quiet
+   * news day" and "the classifier is down", and without it the two look
+   * identical from outside: both are a scan that promoted nothing.
    */
   classifierModel: string | null;
+  /** Batches answered, per route. */
+  routesUsed: Record<string, number>;
+  /** Batches answered by a paid route. */
+  paidBatches: number;
   /** Batches abandoned at the deadline; they are seen again next scan. */
   batchesDeferred: number;
   /**
-   * Models taken out of the chain for the rest of this scan, and why. A
-   * model that returns 404, a 429 from an exhausted shared pool, a timeout,
-   * or an answer that cannot be used will do the same on the next batch a
-   * few seconds later. Retrying it cost one call per batch for nothing, and
-   * a timeout cost 45 of the 300 seconds the scan has — by December four
-   * batches times five models was twenty calls a scan, nearly all wasted.
+   * Routes taken out of the chain for the rest of this scan, and why. A
+   * route that returns 404, a 429 from an exhausted shared pool, a second
+   * timeout, or an answer that cannot be used will do the same on the next
+   * batch seconds later. Routes still cooling down from an earlier scan are
+   * listed too, prefixed "cooling down".
    */
   benched: Record<string, string>;
+  /** Cooldowns to carry into later scans (route id → until, epoch ms). */
+  cooldowns: Record<string, { until: number; reason: string }>;
 }
 
-interface OpenRouterResponse {
+interface ChatResponse {
   choices?: Array<{ message?: { content?: string | null }; finish_reason?: string | null }>;
   usage?: { total_tokens?: number };
-  error?: { message?: string };
+  error?: { message?: string } | string;
+  errors?: Array<{ message?: string }>;
+}
+
+/** A non-2xx reply, with whatever the provider said about when to retry. */
+export class HttpError extends Error {
+  constructor(
+    readonly provider: string,
+    readonly status: number,
+    body: string,
+    /** Epoch ms after which a retry may succeed, when the provider said. */
+    readonly retryAt: number | null,
+  ) {
+    super(`${provider} ${status}: ${body.slice(0, 300)}`);
+  }
+}
+
+/** Read Retry-After or X-RateLimit-Reset into an epoch-ms instant. */
+export function retryAtFrom(headers: { get(name: string): string | null }, now = Date.now()): number | null {
+  const ra = headers.get("retry-after");
+  if (ra) {
+    const secs = Number(ra);
+    if (Number.isFinite(secs)) return now + secs * 1000;
+    const at = Date.parse(ra);
+    if (Number.isFinite(at)) return at;
+  }
+  const reset = headers.get("x-ratelimit-reset");
+  if (reset) {
+    const n = Number(reset);
+    // OpenRouter sends epoch milliseconds; tolerate seconds.
+    if (Number.isFinite(n)) return n > 1e12 ? n : n * 1000;
+  }
+  return null;
 }
 
 // The free-model lineup rotates; when the preferred model errors (renamed,
@@ -140,11 +274,27 @@ export const UNANSWERED = "all models failed";
 // judged, so it must not be marked seen.
 export const NOT_RETURNED = "model returned no item for this position";
 
+// A keep without the fields an entry needs. Every field in the schema has a
+// default, so {"keep": true, "reason": "..."} validates — and the short form
+// the prompt asks for on rejections makes a model more likely to send it for
+// a keep too. Recorded as judged, it was marked seen, never promoted and
+// never tallied: a real keep lost without trace. It is a sentinel, so the
+// item stays unseen and is put to a model again.
+export const INCOMPLETE_KEEP = "model kept the item without the fields an entry needs";
+
 /** Whether a model actually judged this item, keep or drop. */
 export function wasJudged(o: { reason?: string | null }): boolean {
   const r = o.reason ?? "";
-  return !r.startsWith(UNANSWERED) && !r.startsWith(NOT_RETURNED);
+  return !r.startsWith(UNANSWERED) && !r.startsWith(NOT_RETURNED) && !r.startsWith(INCOMPLETE_KEEP);
 }
+
+/** The fields promotion needs. scan.ts uses the same test, so the two cannot drift. */
+export function isPromotable(o: ClassificationOutput): boolean {
+  return Boolean(o.keep && o.category && o.civilizationHint && o.title && o.summary);
+}
+
+const missingForKeep = (o: ClassificationOutput): string[] =>
+  (["category", "civilizationHint", "title", "summary"] as const).filter((k) => !o[k]);
 
 // A reply that arrived but cannot be used: empty, not JSON, no items, or no
 // item in it that validates. It is a model failure, not a judgment, so it
@@ -163,49 +313,57 @@ const blank = (reason: string): ClassificationOutput => ({
   reason,
 });
 
-async function callOpenRouter(
+
+
+/** What one item looks like to the model. The publisher's domain stands in
+ *  for the URL: shorter, and for a Google News item more informative. */
+export function itemForModel(c: Candidate): { title: string; source: string; excerpt: string } {
+  return { title: c.title, source: c.canonicalDomain ?? c.domain, excerpt: c.excerpt.slice(0, 800) };
+}
+
+export async function callRoute(
+  route: Route,
   candidates: Candidate[],
-  apiKey: string,
-  model: string,
   establishedCivs: string[],
 ): Promise<{ raw: string; tokens: number }> {
   const civLine = establishedCivs.length
     ? `ESTABLISHED CIVILIZATIONS (reuse when applicable, sorted by activity):\n${establishedCivs.slice(0, 60).join(", ")}\n\n`
     : "";
-  const userMessage =
-    civLine +
-    "ITEMS:\n" +
-    JSON.stringify(
-      candidates.map((c) => ({ title: c.title, url: c.url, excerpt: c.excerpt.slice(0, 800) })),
-    );
+  const userMessage = civLine + "ITEMS:\n" + JSON.stringify(candidates.map(itemForModel));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
   try {
-    const res = await fetch(OPENROUTER_URL, {
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      authorization: `Bearer ${route.key}`,
+    };
+    if (route.provider !== "cloudflare") {
+      headers["http-referer"] = "https://agentcivilizations.org";
+      headers["x-title"] = "Agent Civilizations";
+    }
+    const res = await fetch(route.url, {
       method: "POST",
       signal: controller.signal,
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-        "http-referer": "https://agentcivilizations.org",
-        "x-title": "Agent Civilizations",
-      },
+      headers,
       body: JSON.stringify({
-        model,
+        model: route.model,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: userMessage },
         ],
         temperature: 0.1,
-        response_format: { type: "json_object" },
+        ...(route.jsonMode && { response_format: { type: "json_object" } }),
+        ...route.extra,
       }),
     });
 
     if (!res.ok) {
-      throw new Error(`OpenRouter ${res.status}: ${await res.text()}`);
+      throw new HttpError(route.provider, res.status, await res.text().catch(() => ""), retryAtFrom(res.headers));
     }
-    const json = (await res.json()) as OpenRouterResponse;
-    if (json.error) throw new Error(`OpenRouter error: ${json.error.message}`);
+    const json = (await res.json()) as ChatResponse;
+    const apiError =
+      typeof json.error === "string" ? json.error : json.error?.message ?? json.errors?.[0]?.message;
+    if (apiError) throw new Error(`${route.provider} error: ${apiError}`);
     // This used to read `content ?? "[]"`, which turned a reply with no
     // content into a valid answer of zero items. The reasoning model left in
     // the chain did exactly that whenever it ran out of output budget
@@ -300,8 +458,12 @@ export function parseOutputsDetailed(
       );
       continue;
     }
-    valid++;
     const out = p.data;
+    if (out.keep && !isPromotable(out)) {
+      outputs.push(blank(`${INCOMPLETE_KEEP} (missing ${missingForKeep(out).join(", ")})`));
+      continue;
+    }
+    valid++;
     outputs.push({
       ...out,
       title: out.title ? out.title.slice(0, 200) : null,
@@ -314,83 +476,190 @@ export function parseOutputsDetailed(
   return { outputs, returned, valid };
 }
 
-function benchReason(err: unknown): string | null {
-  if (err instanceof UnusableAnswer) return `unusable answer: ${err.message}`;
+
+
+export type Failure =
+  | { kind: "gone" }
+  | { kind: "rate-limited"; retryAt: number | null }
+  | { kind: "out-of-credit" }
+  | { kind: "timeout" }
+  | { kind: "unusable"; detail: string }
+  | { kind: "other" };
+
+export function classifyFailure(err: unknown): Failure {
+  if (err instanceof UnusableAnswer) return { kind: "unusable", detail: err.message };
+  if (err instanceof HttpError) {
+    if (err.status === 404) return { kind: "gone" };
+    if (err.status === 429) return { kind: "rate-limited", retryAt: err.retryAt };
+    if (err.status === 402) return { kind: "out-of-credit" };
+  }
   const msg = err instanceof Error ? err.message : String(err);
   const name = err instanceof Error ? err.name : "";
-  if (/OpenRouter 404/.test(msg)) return "no longer available";
-  if (/OpenRouter 429/.test(msg)) return "rate-limited";
-  if (name === "AbortError" || /aborted/i.test(msg)) return `timed out after ${CALL_TIMEOUT_MS / 1000}s`;
-  return null;
+  if (name === "AbortError" || /aborted/i.test(msg)) return { kind: "timeout" };
+  return { kind: "other" };
 }
+
+function describe(f: Failure): string {
+  switch (f.kind) {
+    case "gone": return "no longer available";
+    case "rate-limited": return "rate-limited";
+    case "out-of-credit": return "out of credit";
+    case "timeout": return `timed out after ${CALL_TIMEOUT_MS / 1000}s`;
+    case "unusable": return `unusable answer: ${f.detail}`;
+    default: return "error";
+  }
+}
+
+// How long a failure keeps a route out of LATER scans. Only failures that
+// say something lasting are carried over. A timeout never is: in December
+// the two routes answering were the two that sometimes timed out, and
+// carrying that over would have benched the only working supply.
+const GONE_COOLDOWN_MS = 6 * 3600_000;
+const CREDIT_COOLDOWN_MS = 6 * 3600_000;
+const MAX_COOLDOWN_MS = 24 * 3600_000;
+
+export function cooldownFor(f: Failure, now: number): number | null {
+  switch (f.kind) {
+    case "gone": return now + GONE_COOLDOWN_MS;
+    case "out-of-credit": return now + CREDIT_COOLDOWN_MS;
+    // Only a 429 that names its reset — a daily quota — outlives the scan.
+    // A bare 429 from a busy shared pool may clear in seconds.
+    case "rate-limited":
+      return f.retryAt && f.retryAt > now ? Math.min(f.retryAt, now + MAX_COOLDOWN_MS) : null;
+    default: return null;
+  }
+}
+
+// Two batches at a time. Serially, eight batches at ~37s each consumed the
+// whole 300-second budget even when every call succeeded. Two concurrent
+// calls stay far under OpenRouter's 20 requests a minute.
+export const CONCURRENCY = 2;
+// A route is benched after its second timeout in a scan, not its first:
+// one slow reply from one of only two answering routes used to remove half
+// the supply for the rest of the scan.
+const TIMEOUTS_BEFORE_BENCH = 2;
 
 export async function classifyBatch(
   candidates: Candidate[],
-  opts: { apiKey: string; models: string[]; establishedCivs?: string[] },
+  opts: {
+    routes: Route[];
+    establishedCivs?: string[];
+    /** Per candidate: may a paid route judge it? (It has waited long enough.) */
+    paidEligible?: boolean[];
+    /** Cooldowns carried in from earlier scans. */
+    cooldowns?: Record<string, { until: number; reason: string }>;
+    now?: () => number;
+  },
 ): Promise<ClassifyResult> {
+  const now = opts.now ?? Date.now;
   const limited = candidates.slice(0, MAX_CANDIDATES_PER_SCAN);
-  const batches: Candidate[][] = [];
+  const batches: Array<{ items: Candidate[]; start: number; paidOk: boolean }> = [];
   for (let i = 0; i < limited.length; i += BATCH_SIZE) {
-    batches.push(limited.slice(i, i + BATCH_SIZE));
+    const items = limited.slice(i, i + BATCH_SIZE);
+    const paidOk = items.some((_, k) => opts.paidEligible?.[i + k] === true);
+    batches.push({ items, start: i, paidOk });
   }
 
+  const startedAt = now();
+  const errors: string[] = [];
+  const benched: Record<string, string> = {};
+  const timeouts: Record<string, number> = {};
+  // When a route's last timeout landed. Two calls in flight on the same
+  // stalled route both time out together; that is one slow spell, not two.
+  const lastTimeoutAt: Record<string, number> = {};
+  const routesUsed: Record<string, number> = {};
+  const cooldowns: Record<string, { until: number; reason: string }> = {};
   let llmCalls = 0;
   let tokensUsed = 0;
-  const outputs: ClassificationOutput[] = [];
-  const startedAt = Date.now();
-  let classifierModel: string | null = null;
+  let paidBatches = 0;
   let batchesDeferred = 0;
-  const errors: string[] = [];
+  let classifierModel: string | null = null;
 
-  const benched: Record<string, string> = {};
-
-  for (const batch of batches) {
-    // Stop starting batches with time left to write the result. A batch
-    // skipped now is seen again next scan; a scan killed mid-flight
-    // records nothing, which is how eight hours of silence went unnoticed.
-    if (Date.now() - startedAt > CLASSIFY_DEADLINE_MS) {
-      batchesDeferred++;
-      continue;
-    }
-    let done = false;
-    const batchErrors: string[] = [];
-    for (const model of opts.models) {
-      if (benched[model]) continue;
-      // Also here: the chain is only a fallback if trying all of it still
-      // fits inside the budget.
-      if (Date.now() - startedAt > CLASSIFY_DEADLINE_MS) break;
-      try {
-        const { raw, tokens } = await callOpenRouter(
-          batch,
-          opts.apiKey,
-          model,
-          opts.establishedCivs ?? [],
-        );
-        llmCalls++;
-        tokensUsed += tokens;
-        outputs.push(...parseOutputsDetailed(raw, batch.length).outputs);
-        classifierModel = model;
-        done = true;
-        break;
-      } catch (err) {
-        llmCalls++;
-        const msg = `${model}: ${err instanceof Error ? err.message : String(err)}`;
-        errors.push(msg);
-        batchErrors.push(msg.slice(0, 120));
-        const why = benchReason(err);
-        if (why) benched[model] = why;
-      }
-    }
-    if (!done) {
-      const sidelined = Object.entries(benched).map(([m, w]) => `${m.split("/").pop()} ${w}`);
-      const reason = [...sidelined, ...batchErrors].join("; ") || "no model left to try";
-      for (let i = 0; i < batch.length; i++) {
-        outputs.push(blank(`${UNANSWERED}: ${reason}`.slice(0, 500)));
-      }
+  for (const [id, c] of Object.entries(opts.cooldowns ?? {})) {
+    if (c.until > startedAt && opts.routes.some((r) => r.id === id)) {
+      cooldowns[id] = c;
+      benched[id] = `cooling down until ${new Date(c.until).toISOString()} (${c.reason})`;
     }
   }
 
-  return { outputs, llmCalls, tokensUsed, errors, classifierModel, batchesDeferred, benched };
+  // Results land by batch index, never by completion order: scan.ts pairs
+  // considered[i] with outputs[i], and a batch that finishes first must not
+  // be able to shift anything.
+  const results: ClassificationOutput[][] = new Array(batches.length);
+  let next = 0;
+
+  async function runOne(b: { items: Candidate[]; paidOk: boolean }): Promise<ClassificationOutput[]> {
+    const batchErrors: string[] = [];
+    for (const route of opts.routes) {
+      if (benched[route.id]) continue;
+      if (route.paid && !b.paidOk) continue;
+      if (now() - startedAt > CLASSIFY_DEADLINE_MS) break;
+      const callStart = now();
+      try {
+        const { raw, tokens } = await callRoute(route, b.items, opts.establishedCivs ?? []);
+        llmCalls++;
+        tokensUsed += tokens;
+        const { outputs } = parseOutputsDetailed(raw, b.items.length);
+        routesUsed[route.id] = (routesUsed[route.id] ?? 0) + 1;
+        if (route.paid) paidBatches++;
+        classifierModel = route.id;
+        return outputs;
+      } catch (err) {
+        llmCalls++;
+        const msg = `${route.id}: ${err instanceof Error ? err.message : String(err)}`;
+        errors.push(msg);
+        batchErrors.push(msg.slice(0, 120));
+        const f = classifyFailure(err);
+        if (f.kind === "timeout") {
+          // A strike only for a call that started after the route's last
+          // timeout ended: overlapping calls caught in one stall count once.
+          if (callStart > (lastTimeoutAt[route.id] ?? -Infinity)) {
+            timeouts[route.id] = (timeouts[route.id] ?? 0) + 1;
+          }
+          lastTimeoutAt[route.id] = now();
+          if (timeouts[route.id] >= TIMEOUTS_BEFORE_BENCH) benched[route.id] = describe(f);
+        } else if (f.kind !== "other") {
+          benched[route.id] = describe(f);
+          const until = cooldownFor(f, now());
+          if (until) cooldowns[route.id] = { until, reason: describe(f) };
+        }
+      }
+    }
+    const sidelined = Object.entries(benched).map(([m, w]) => `${m.split("/").pop()} ${w}`);
+    const reason = [...sidelined, ...batchErrors].join("; ") || "no route left to try";
+    return b.items.map(() => blank(`${UNANSWERED}: ${reason}`.slice(0, 500)));
+  }
+
+  async function worker(): Promise<void> {
+    while (next < batches.length) {
+      const idx = next++;
+      const b = batches[idx];
+      // Stop starting batches with time left to write the result. A batch
+      // skipped now is seen again next scan; a scan killed mid-flight
+      // records nothing, which is how eight hours of silence went unnoticed.
+      if (now() - startedAt > CLASSIFY_DEADLINE_MS) {
+        batchesDeferred++;
+        results[idx] = b.items.map(() => blank(`${UNANSWERED}: deferred at the scan deadline`));
+        continue;
+      }
+      results[idx] = await runOne(b);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker));
+
+  const outputs = results.flat();
+  return {
+    outputs,
+    llmCalls,
+    tokensUsed,
+    errors,
+    classifierModel,
+    routesUsed,
+    paidBatches,
+    batchesDeferred,
+    benched,
+    cooldowns,
+  };
 }
 
 // ---- probing the free tier ------------------------------------------------
@@ -474,7 +743,7 @@ export async function probeClassifierModels(
     models.map(async (model): Promise<ProbeResult> => {
       const t0 = Date.now();
       try {
-        const { raw } = await callOpenRouter(items, apiKey, model, []);
+        const { raw } = await callRoute(openRouterRoute(model, apiKey), items, []);
         const { outputs, returned, valid } = parseOutputsDetailed(raw, size);
         let judged = 0;
         let agree = 0;
@@ -493,7 +762,7 @@ export async function probeClassifierModels(
           detail: "",
         };
       } catch (err) {
-        const why = benchReason(err) ?? "error";
+        const why = describe(classifyFailure(err));
         const outcome = (
           why.startsWith("unusable") ? "unusable answer" : why.startsWith("timed out") ? "timed out" : why
         ) as ProbeResult["outcome"];
