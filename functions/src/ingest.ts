@@ -110,7 +110,14 @@ async function fetchWithTimeout(url: string, ms = 10_000): Promise<string> {
 export async function fetchRss(
   source: Extract<SourceSpec, { kind: "rss" }>,
 ): Promise<Candidate[]> {
-  const xml = await fetchWithTimeout(source.url);
+  return candidatesFromFeed(source, await fetchWithTimeout(source.url));
+}
+
+/** Parse a fetched RSS or Atom document into candidates. Pure, for tests. */
+export function candidatesFromFeed(
+  source: Extract<SourceSpec, { kind: "rss" }>,
+  xml: string,
+): Candidate[] {
   const parsed = parseFeed(xml);
 
   // RSS 2.0 shape
@@ -139,7 +146,14 @@ export async function fetchRss(
         categoryHint: source.categoryHint,
       };
       if (publisher) {
-        candidate.canonicalUrl = publisher.homepageUrl;
+        // The publisher, not the article: <source url> is the outlet's
+        // homepage. Until 2026-12-02 it was stored as canonicalUrl — the
+        // field every other source fills with the article's own URL — so
+        // 671 entries, nearly half the register, gave researchers a
+        // homepage as the canonical address of the story. canonicalDomain
+        // carries the publisher correctly; canonicalUrl is now left unset
+        // when the article URL is not known, rather than filled with a
+        // plausible wrong one.
         candidate.canonicalDomain = publisher.domain;
         candidate.sourceTier = tierOf(publisher.domain);
       }

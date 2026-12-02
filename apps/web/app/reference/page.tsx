@@ -339,6 +339,19 @@ export default function ReferencePage() {
         coverage of years, but it cannot yet measure a trend. The{" "}
         <a href="/about">methodology</a> states each of these in full.
       </p>
+      <p>
+        One field in the bulk data is wrong on older entries and cannot be
+        corrected in place. For sources found through Google News and recorded
+        before 2026-12-02, <span className="mono">sources[].canonicalUrl</span>{" "}
+        holds the publisher&apos;s homepage rather than the article: Google
+        names the outlet but not the story&apos;s own address, and that
+        homepage was being stored as if it were. The publisher, in{" "}
+        <span className="mono">canonicalDomain</span>, is right. Because the
+        field is inside the hashed content, rewriting it would break the chain,
+        so it stays, the snapshot lists it under{" "}
+        <span className="mono">knownIssues</span>, and entries recorded since
+        leave the field out when the article&apos;s address is not known.
+      </p>
 
       <h3>Contact</h3>
       <p>

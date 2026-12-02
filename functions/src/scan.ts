@@ -293,13 +293,18 @@ async function scanLocked(
       // Canonical resolution: use producer-set canonical fields when the
       // producer already knows them (arXiv API always sets them), else
       // unwrap known aggregators via a bounded HEAD.
-      const resolved = c.canonicalDomain
-        ? {
-            canonicalUrl: c.canonicalUrl ?? c.url,
-            canonicalDomain: c.canonicalDomain,
-            resolvedAt: new Date().toISOString(),
-          }
-        : await resolveCanonical(c.url);
+      // canonicalUrl is recorded only when someone actually knows it — the
+      // producer (arXiv, NVD) or a followed redirect. A producer that knows
+      // the publisher but not the article, like a Google News item, leaves
+      // it unset rather than repeating the aggregator link as "canonical".
+      const resolved: { canonicalUrl?: string; canonicalDomain: string; resolvedAt: string } | null =
+        c.canonicalDomain
+          ? {
+              ...(c.canonicalUrl && { canonicalUrl: c.canonicalUrl }),
+              canonicalDomain: c.canonicalDomain,
+              resolvedAt: new Date().toISOString(),
+            }
+          : await resolveCanonical(c.url);
       const canonicalDomain =
         resolved?.canonicalDomain ?? canonicalHostname(c.domain);
       const sourceTier = c.sourceTier ?? tierOf(canonicalDomain);
@@ -326,7 +331,7 @@ async function scanLocked(
           title: c.title,
           fetchedAt: startedAt,
           rawExcerpt: c.excerpt.slice(0, 2000),
-          ...(resolved && { canonicalUrl: resolved.canonicalUrl }),
+          ...(resolved?.canonicalUrl && { canonicalUrl: resolved.canonicalUrl }),
           canonicalDomain,
           sourceTier,
           ...(c.language && { language: c.language }),

@@ -93,6 +93,24 @@ export async function buildSnapshot(day: string): Promise<SnapshotResult> {
         howToVerify: `npx @agent-civilizations/verify --root=${day}`,
         note:
           "Every entry here is covered by the roots here. Recompute any day's root from the entries whose recordedAt falls in it and compare with roots[].merkleRoot; the verifier does this for you.",
+        // Faults in the record that cannot be corrected in place, because
+        // the fields are inside each entry's hash. Stated here, in the data,
+        // so a researcher meets them before a figure built on them.
+        knownIssues: [
+          {
+            field: "sources[].canonicalUrl",
+            affects:
+              "sources whose url is on news.google.com, in entries recorded before 2026-12-02",
+            issue:
+              "canonicalUrl holds the publisher's homepage, not the article. sources[].url is the article link (via Google News); sources[].canonicalDomain names the publisher correctly. Later entries leave canonicalUrl unset when the article URL is not known.",
+          },
+          {
+            field: "confidence",
+            affects: "every entry; changed 2026-12-02",
+            issue:
+              "confidence is outside the hash and was re-evaluated on 2026-12-02 under a stricter corroboration rule; 911 entries moved from confirmed to candidate. Snapshots generated before that date overstate the confirmed share. See https://agentcivilizations.org/about.",
+          },
+        ],
       },
       roots,
       civilizations,

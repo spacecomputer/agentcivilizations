@@ -39,6 +39,14 @@ so a cited /civilization/ URL does not rot. The strongest citation is the
 entry's contentHash, printed on its page: it is the entry itself rather than
 a database key, so it cannot drift even if the register is rebuilt.
 
+## Known issues in the data
+
+For Google News sources on entries recorded before 2026-12-02,
+sources[].canonicalUrl is the publisher's homepage, not the article. Use
+canonicalDomain for the publisher and sources[].url for the item itself. The
+field is hashed, so it is documented rather than rewritten; each snapshot
+lists this under knownIssues.
+
 ## Canonical documents
 
 - [Methodology](https://agentcivilizations.org/about): what is entered, how an entry is made, what corroboration means, how days are sealed, what the record cannot tell you.
