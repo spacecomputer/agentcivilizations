@@ -400,12 +400,20 @@ export type ClassificationOutput = z.infer<typeof ClassificationOutput>;
 //
 // Order is the fallback order: each is tried when the one before it is
 // unavailable. Chosen for speed and plain-API availability, not size.
+// Chosen 2026-12-02 by probeModels, which ran the real prompt against every
+// free model OpenRouter listed. At the old batch of 25, none of the twelve
+// could answer: three rate-limited on shared provider pools, two withdrawn,
+// one tool-calls only, one out of output budget, five over 45 seconds. At a
+// batch of 8 these three answered every probe item correctly (13.6s, 31.9s,
+// 39.0s). The Gemmas stay at the tail: rate-limited upstream today, good
+// when the pool recovers, and benched after one 429 so they cost a call a
+// scan rather than a call a batch.
 export const CLASSIFIER_MODELS = [
+  "baidu/ernie-5.5-flash-preview:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
   "google/gemma-4-26b-a4b-it:free",
   "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-  "dots-studio/dots-3-note-preview:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
 ] as const;
 
 /**

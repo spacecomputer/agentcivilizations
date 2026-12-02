@@ -174,7 +174,13 @@ export default function StatsPage() {
     minutesSinceScanFinished: number | null;
     minutesSinceEntry: number | null;
     lastClassifierModel: string | null;
-    thresholds: { scanEveryMinutes: number; scansStalledAfterMinutes: number; classifierDownAfterMinutes: number };
+    unclassifiedFraction?: number | null;
+    thresholds: {
+      scanEveryMinutes: number;
+      scansStalledAfterMinutes: number;
+      classifierDownAfterMinutes: number;
+      degradedAboveFraction?: number;
+    };
   } | null>(null);
   useEffect(() => {
     let off = false;
@@ -268,7 +274,15 @@ export default function StatsPage() {
             calls itself stalled after {health.thresholds.scansStalledAfterMinutes} minutes
             without a finished scan, and calls the classifier down after{" "}
             {health.thresholds.classifierDownAfterMinutes} minutes in which scans put items
-            to the models and no model answered. A window with no new entries is not a
+            to the models and no model answered
+            {health.thresholds.degradedAboveFraction !== undefined && (
+              <>
+                , and degraded when models answer but more than{" "}
+                {Math.round(health.thresholds.degradedAboveFraction * 100)}% of what scans put to
+                them in that window goes unjudged
+              </>
+            )}
+            . A window with no new entries is not a
             fault: a quiet hour and a broken pipeline look identical from outside, and only
             the answering model tells them apart. Machine-readable at{" "}
             <a href="/api/health.json">/api/health.json</a>, which returns 503 when the

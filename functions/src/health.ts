@@ -19,14 +19,31 @@
 // a genuinely quiet hour looks the same from outside. What separates them
 // is whether a model answered at all, which is why each run records the
 // model that did.
+//
+//   CLASSIFIER DEGRADED  models are answering, but more than
+//                        DEGRADED_ABOVE_FRACTION of what scans put to them
+//                        in the window went unjudged.
+//
+// Added in December, after "did a model answer" proved too weak. One model
+// answering one batch in four, with the other three refused, kept this
+// endpoint at "running" for days while the register recorded nothing — and
+// the one model that did answer was returning empty replies that were being
+// counted as answers. The share that went unjudged is the honest number.
 
 import { getFirestore } from "firebase-admin/firestore";
+import { NOT_RETURNED, UNANSWERED } from "./classify.js";
 
 export const SCAN_EVERY_MINUTES = 30;
 export const SCAN_STALE_MINUTES = 90;
 export const CLASSIFIER_STALE_MINUTES = 180;
+export const DEGRADED_ABOVE_FRACTION = 0.5;
 
-export type HealthStatus = "running" | "scans-stalled" | "classifier-down" | "opening";
+export type HealthStatus =
+  | "running"
+  | "scans-stalled"
+  | "classifier-down"
+  | "classifier-degraded"
+  | "opening";
 
 export interface Health {
   status: HealthStatus;
@@ -45,15 +62,59 @@ export interface Health {
   lastEntryRecordedAt: string | null;
   minutesSinceEntry: number | null;
   lastSealedDay: string | null;
+  /** Over the last CLASSIFIER_STALE_MINUTES: put to the models, and judged by none. */
+  windowConsidered: number;
+  windowUnclassified: number;
+  unclassifiedFraction: number | null;
   thresholds: {
     scanEveryMinutes: number;
     scansStalledAfterMinutes: number;
     classifierDownAfterMinutes: number;
+    degradedAboveFraction: number;
   };
 }
 
 const mins = (from: string | null, now: number): number | null =>
   from ? Math.round((now - Date.parse(from)) / 60_000) : null;
+
+/**
+ * Candidates put to the models in the window, and how many no model judged.
+ * Pure, so it can be tested without a database.
+ */
+export function unclassifiedInWindow(
+  runs: Array<Record<string, unknown>>,
+  now: number,
+  windowMinutes = CLASSIFIER_STALE_MINUTES,
+): { considered: number; unclassified: number } {
+  let considered = 0;
+  let unclassified = 0;
+  for (const r of runs) {
+    if (typeof r.finishedAt !== "string") continue;
+    const age = mins(r.finishedAt, now);
+    if (age === null || age > windowMinutes) continue;
+    const c = typeof r.itemsConsidered === "number" ? r.itemsConsidered : 0;
+    if (!c) continue;
+    considered += c;
+    if (typeof r.itemsUnclassified === "number") {
+      unclassified += r.itemsUnclassified;
+      continue;
+    }
+    // Runs recorded before itemsUnclassified existed: recover the count from
+    // the drop-reason tally. "failed validation: Required" was how a short
+    // answer's padding was labelled then — the not-returned case.
+    const reasons = (r.dropReasons ?? {}) as Record<string, unknown>;
+    for (const [k, n] of Object.entries(reasons)) {
+      if (
+        k.startsWith(UNANSWERED) ||
+        k.startsWith(NOT_RETURNED) ||
+        k.startsWith("classifier output failed validation: Required")
+      ) {
+        unclassified += Number(n) || 0;
+      }
+    }
+  }
+  return { considered, unclassified: Math.min(unclassified, considered) };
+}
 
 export async function buildHealth(nowIso?: string): Promise<Health> {
   const db = getFirestore();
@@ -97,6 +158,12 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
       (r.itemsConsidered as number) > 0,
   );
 
+  const win = unclassifiedInWindow(runs, now);
+  const unclassifiedFraction = win.considered
+    ? Math.round((win.unclassified / win.considered) * 100) / 100
+    : null;
+  const windowHours = CLASSIFIER_STALE_MINUTES / 60;
+
   let status: HealthStatus;
   let note: string;
   if (!lastScanFinishedAt) {
@@ -113,10 +180,19 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     note = `Scans are finishing and putting items to the models, but no model has answered for ${
       minutesSinceClassifier === null ? "as long as this record goes back" : `${minutesSinceClassifier} minutes`
     }. Nothing new can enter the register until one does.`;
+  } else if (unclassifiedFraction !== null && unclassifiedFraction > DEGRADED_ABOVE_FRACTION) {
+    status = "classifier-degraded";
+    note = `In the last ${windowHours} hours ${win.unclassified} of ${win.considered} candidates put to the models went unjudged (${Math.round(
+      unclassifiedFraction * 100,
+    )}%). Models are answering some batches and refusing most. What they refuse is retried next scan, but the register is falling behind what it sees.`;
   } else {
     status = "running";
     note = `Last scan finished ${minutesSinceScanFinished} minutes ago${
       lastClassifierModel ? `, classified by ${lastClassifierModel}` : ""
+    }${
+      unclassifiedFraction === null
+        ? ""
+        : `; ${Math.round((1 - unclassifiedFraction) * 100)}% of candidates in the last ${windowHours} hours were judged`
     }. A window with no new entries is normal; a window with no answering model is not.`;
   }
 
@@ -134,10 +210,14 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     lastEntryRecordedAt,
     minutesSinceEntry,
     lastSealedDay,
+    windowConsidered: win.considered,
+    windowUnclassified: win.unclassified,
+    unclassifiedFraction,
     thresholds: {
       scanEveryMinutes: SCAN_EVERY_MINUTES,
       scansStalledAfterMinutes: SCAN_STALE_MINUTES,
       classifierDownAfterMinutes: CLASSIFIER_STALE_MINUTES,
+      degradedAboveFraction: DEGRADED_ABOVE_FRACTION,
     },
   };
 }

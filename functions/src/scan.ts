@@ -2,7 +2,7 @@ import * as logger from "firebase-functions/logger";
 import { getFirestore } from "firebase-admin/firestore";
 import { SOURCES } from "./sources.js";
 import { fetchAll, type Candidate } from "./ingest.js";
-import { classifyBatch, MAX_CANDIDATES_PER_SCAN, UNANSWERED } from "./classify.js";
+import { classifyBatch, MAX_CANDIDATES_PER_SCAN, wasJudged } from "./classify.js";
 import { promoteEvent } from "./hashchain.js";
 import { extractFingerprints, isEmpty, mergeFingerprints } from "./fingerprint.js";
 import { resolveCanonical, tierOf, canonicalHostname } from "./tiers.js";
@@ -183,7 +183,7 @@ export async function runScan(opts: { apiKey: string; models: string[] }): Promi
   // blocker). Bounded to 60 to keep the prompt lean.
   const establishedCivs = await topActiveCivilizations(60);
 
-  const { outputs, llmCalls, tokensUsed, errors: classifyErrors, classifierModel, batchesDeferred } =
+  const { outputs, llmCalls, tokensUsed, errors: classifyErrors, classifierModel, batchesDeferred, benched } =
     await classifyBatch(considered, { ...opts, establishedCivs });
   errors.push(...classifyErrors);
   // classifyBatch returns one output per input, always. If it ever does not,
@@ -201,8 +201,11 @@ export async function runScan(opts: { apiKey: string; models: string[] }): Promi
   // be reconsidered: measured over 24 hours, 887 of 1,850 candidates (48%)
   // were discarded this way while /api/health.json still read "running",
   // because a model had answered *some* batch that window.
-  const unanswered = outputs.filter((o) => o.reason?.startsWith(UNANSWERED)).length;
-  await markSeen(considered.filter((_, i) => !outputs[i].reason?.startsWith(UNANSWERED)));
+  // December extended this to positions a short answer did not cover: a
+  // model returning 0 items, or 20 of 25, had the rest marked seen as if
+  // judged. 450 candidates in fifteen "ok" runs went that way.
+  const unanswered = outputs.filter((o) => !wasJudged(o)).length;
+  await markSeen(considered.filter((_, i) => wasJudged(outputs[i])));
   if (unanswered) {
     logger.warn(
       `[scan] ${unanswered}/${considered.length} candidates went unclassified and were left unseen for the next window`,
@@ -309,6 +312,11 @@ export async function runScan(opts: { apiKey: string; models: string[] }): Promi
     sourcesQueried: SOURCES.length,
     itemsFetched: summary.itemsFetched,
     itemsConsidered: considered.length,
+    // Put to the models and judged by none of them. Health reads the share
+    // of these across recent runs: a model answering one batch in four kept
+    // the register "running" while it recorded nothing.
+    itemsUnclassified: unanswered,
+    modelsBenched: benched,
     itemsPromoted: summary.itemsPromoted,
     llmCalls: summary.llmCalls,
     tokensUsed: summary.tokensUsed,

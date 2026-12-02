@@ -9,7 +9,7 @@ import { runCatalog } from "./catalog.js";
 import { buildSnapshot, buildRetractionsFeed, buildFigures, figuresToCsv } from "./reference.js";
 import { buildHealth } from "./health.js";
 import { computeDailyRoot, backfillCorroboration } from "./hashchain.js";
-import { FALLBACK_MODELS } from "./classify.js";
+import { BATCH_SIZE, FALLBACK_MODELS, probeClassifierModels } from "./classify.js";
 import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
 import { anchorDailyRoot, upgradeAllPendingProofs } from "./opentimestamps.js";
@@ -106,6 +106,36 @@ export const nightlyCatalog = onSchedule(
   async () => {
     const result = await runCatalog();
     console.log("catalog", JSON.stringify(result));
+  },
+);
+
+// Which models can actually do the job today. Runs the real classifier
+// prompt, parser and batch size against each candidate in parallel and
+// reports outcome, latency, items returned and validated, and agreement with
+// a fixed answer key. With no ?models= it probes the current chain plus
+// every model OpenRouter lists as free right now. Private: it spends calls
+// against the free tier and needs the key, which never leaves this function.
+//
+//   curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+//     "<url>?size=25"
+export const probeModels = onRequest(
+  { secrets: [OPENROUTER_API_KEY], timeoutSeconds: 300, memory: "256MiB", invoker: "private" },
+  async (req, res) => {
+    const size = Math.min(Math.max(Number(req.query.size) || BATCH_SIZE, 1), 40);
+    let list: string[];
+    if (typeof req.query.models === "string" && req.query.models.trim()) {
+      list = req.query.models.split(",").map((m) => m.trim()).filter(Boolean);
+    } else {
+      const r = await fetch("https://openrouter.ai/api/v1/models");
+      const j = (await r.json()) as { data?: Array<{ id: string }> };
+      const free = (j.data ?? []).map((m) => m.id).filter((id) => id.endsWith(":free"));
+      list = [...new Set([...models(), ...free])];
+    }
+    const results = await probeClassifierModels(OPENROUTER_API_KEY.value(), list, size);
+    results.sort((a, b) =>
+      a.outcome === b.outcome ? a.ms - b.ms : a.outcome === "answered" ? -1 : b.outcome === "answered" ? 1 : 0,
+    );
+    res.json({ size, probedAt: new Date().toISOString(), results });
   },
 );
 
