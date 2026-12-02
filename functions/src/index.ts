@@ -52,8 +52,10 @@ export const scheduledScan = onSchedule(
   },
 );
 
-// Manual trigger (unauthenticated GET) — useful for testing. Reject in prod
-// by checking a shared secret if abuse becomes an issue.
+// Manual trigger. Private: it spends the free-inference budget. It takes
+// the same scan lock as the schedule, so running it while a scheduled scan
+// is in flight returns { skipped } instead of scanning the same candidates
+// twice.
 export const scanNow = onRequest(
   { secrets: [OPENROUTER_API_KEY], timeoutSeconds: 540, memory: "512MiB", invoker: "private" },
   async (_req, res) => {

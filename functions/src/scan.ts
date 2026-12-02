@@ -15,6 +15,45 @@ export interface ScanSummary {
   llmCalls: number;
   tokensUsed: number;
   errors: string[];
+  /** Set when the scan declined to run because another held the lock. */
+  skipped?: string;
+}
+
+// One scan at a time. Nothing used to prevent two from overlapping, and on
+// 2026-12-02 a manual scanNow started a minute before the scheduled scan.
+// Both read the same unseen candidates before either marked them seen, two
+// different models judged them, and 18 CVEs entered the register twice
+// under different titles — permanently, since entries are never deleted.
+// The lease expires after LOCK_TTL_MS so a killed scan cannot wedge the
+// pipeline; the function's own limit is 540s, inside it.
+const LOCK_TTL_MS = 10 * 60_000;
+
+async function acquireScanLock(
+  runId: string,
+): Promise<{ ok: true } | { ok: false; heldBy: string; since: string }> {
+  const db = getFirestore();
+  const ref = db.collection("locks").doc("scan");
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const now = Date.now();
+    const cur = snap.exists
+      ? (snap.data() as { runId: string; acquiredAt: string; expiresAt: number })
+      : null;
+    if (cur && cur.expiresAt > now) {
+      return { ok: false as const, heldBy: cur.runId, since: cur.acquiredAt };
+    }
+    tx.set(ref, { runId, acquiredAt: new Date(now).toISOString(), expiresAt: now + LOCK_TTL_MS });
+    return { ok: true as const };
+  });
+}
+
+async function releaseScanLock(runId: string): Promise<void> {
+  const db = getFirestore();
+  const ref = db.collection("locks").doc("scan");
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && (snap.data() as { runId?: string }).runId === runId) tx.delete(ref);
+  });
 }
 
 // Firestore-backed URL dedupe. Uses the `seenUrls` collection with the
@@ -147,6 +186,31 @@ async function sha1Hex(s: string): Promise<string> {
 
 export async function runScan(opts: { apiKey: string; models: string[] }): Promise<ScanSummary> {
   const runId = ulid();
+  const lock = await acquireScanLock(runId);
+  if (!lock.ok) {
+    // No scanRun record: a declined scan did nothing, and writing one would
+    // let health mistake it for a finished scan.
+    return {
+      runId,
+      itemsFetched: 0,
+      itemsPromoted: 0,
+      llmCalls: 0,
+      tokensUsed: 0,
+      errors: [],
+      skipped: `another scan holds the lock (${lock.heldBy}, since ${lock.since})`,
+    };
+  }
+  try {
+    return await scanLocked(runId, opts);
+  } finally {
+    await releaseScanLock(runId);
+  }
+}
+
+async function scanLocked(
+  runId: string,
+  opts: { apiKey: string; models: string[] },
+): Promise<ScanSummary> {
   const startedAt = new Date().toISOString();
   // A scan that dies mid-flight used to write nothing at all, so a killed
   // pipeline was indistinguishable from a quiet one. The record is opened
