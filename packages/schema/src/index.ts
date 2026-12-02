@@ -481,3 +481,15 @@ export function fileName(id: string, storedName?: string | null): string {
     })
     .join(" ");
 }
+
+// ---- the corroboration rule ------------------------------------------------
+// Declared here so the Methodology page prints the thresholds the scanner
+// actually applies. functions/src/hashchain.ts holds the rule and explains
+// how these values were chosen.
+export const CORROBORATION_WINDOW_DAYS = 30;
+/** An actor named in no more than this share of entries is distinctive. */
+export const DISTINCTIVE_ACTOR_MAX_SHARE = 0.01;
+/** ...and never fewer than this many entries, so a small register still works. */
+export const DISTINCTIVE_ACTOR_FLOOR = 5;
+/** Jaccard overlap of content words in title and summary. */
+export const MIN_CONTENT_SIMILARITY = 0.12;

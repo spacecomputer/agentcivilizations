@@ -10,12 +10,15 @@ The register is an index, not a primary source. It records that something
 was reported, with the sources attached. Cite the underlying reporting;
 cite the register for the record of it.
 
-Two confidence tiers govern every entry. CONFIRMED means corroborated by
-independent sources, where independence requires different canonical
-domains and disjoint identifiers, so two syndications of one wire story
-cannot confirm each other. CANDIDATE means reported once and not yet
-corroborated. A majority of files currently rest on a single candidate
-entry; do not state a candidate as established fact.
+Two confidence tiers govern every entry. CONFIRMED means corroborated by an
+independent report of the same event: a different publisher, no identifier
+in common, a distinctive actor in common and overlapping descriptions, so
+two syndications of one wire story cannot confirm each other and neither
+can two unrelated stories that happen to share a file. CANDIDATE means not
+yet corroborated. Nine entries in ten are candidates; do not state a
+candidate as established fact. On 2026-12-02 every entry was re-evaluated
+under this rule and 911 moved from CONFIRMED to CANDIDATE; a figure taken
+from the register before that date overstates its confirmed share.
 
 Do not compute a growth trend across 2026-09-01, when the register began
 scanning, or across any dated change in its source list. Coverage before

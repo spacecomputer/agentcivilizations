@@ -63,10 +63,12 @@ Signals that shift the near-future likelihood of the other categories.
 
 | Tier | Requirement | Where it appears |
 |---|---|---|
-| `confirmed` | ≥2 independent sources OR one primary source (paper, official incident report, court filing) | Default timeline |
-| `candidate` | Single non-primary source | Filtered out by default, visible under "Candidates" toggle |
+| `confirmed` | Corroborated by an independent report of the same event: another entry from a different publisher (registrable domain), sharing no identifier, naming at least one distinctive actor in common, with overlapping title and summary, recorded within 30 days | The register, marked CONFIRMED |
+| `candidate` | Not yet corroborated, however authoritative its one source | The register, marked CANDIDATE; readers can dim candidates |
 
-`candidate` → `confirmed` promotion happens automatically when a second qualifying source appears within 30 days.
+`candidate` → `confirmed` promotion happens automatically when a qualifying peer is recorded within 30 days. A single primary source — a paper, an official incident report, a court filing — does not confirm an entry on its own: it is one report. The thresholds are declared in `packages/schema` and the rule in `functions/src/hashchain.ts`.
+
+Until 2026-12-02 the code confirmed an entry when any other-domain entry sat in the same file, or any entry in another file shared two actors, and this table described a third rule that the code never implemented. On that date every entry was re-evaluated; see `/about`.
 
 ## Civilizations vs events
 

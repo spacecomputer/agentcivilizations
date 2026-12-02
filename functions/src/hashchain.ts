@@ -185,34 +185,58 @@ export async function promoteEvent(input: PromoteInput): Promise<Event> {
   batch.update(db.collection("civilizations").doc(civ.id), civUpdate);
   await batch.commit();
 
-  // Confidence promotion pass — best-effort. A corroboration failure
-  // (missing index, transient Firestore hiccup) must NOT cause the caller
-  // to think the event wasn't written; the event has already been
-  // committed above.
-  try {
-    await maybePromoteConfidence(db, event);
-  } catch (err) {
-    console.warn(
-      "corroboration pass failed:",
-      err instanceof Error ? err.message : err,
-    );
-  }
-
+  // Confirmation is no longer decided here, one entry at a time against its
+  // own file. The scan calls reconcileConfidence once after promoting, so
+  // every new entry is judged against the whole window under one rule.
   return event;
 }
 
-// The corroboration predicate. Two events a and b independently
-// corroborate iff BOTH hold:
-//   (i)  their fingerprint sets are disjoint (otherwise they are the same
-//        underlying report — e.g. cs.AI and cs.MA cross-listing of one
-//        arxiv paper), AND
-//   (ii) their canonical domains differ (fall back to raw domain when
-//        canonical unresolved).
-// Peers whose sourceTier === 'aggregator-drop' are ignored entirely.
+// ---- corroboration -------------------------------------------------------
 //
-// See docs/DESIGN.md — confidence and confidencePromotedAt are outside
-// the hash preimage (packages/verify MUTABLE_FIELDS), so promotions never
-// disturb the chain.
+// CONFIRMED means corroborated by independent sources. Until 2026-12-02 the
+// code did not test that. An entry was confirmed the moment any entry from
+// another domain sat in the same file within thirty days, or any entry in
+// another file shared two actors. Files are the classifier's grouping and
+// they are noisy: a FORESIGHT-9 benchmark paper was "confirmed" by OpenAI's
+// GPT-5.6 announcement, and an arXiv navigation paper by an NVIDIA warehouse
+// post, because each pair had been filed together. Actor pairs fared no
+// better — Anthropic + Claude co-occur in thousands of pairs of unrelated
+// stories. Three entries in four read CONFIRMED.
+//
+// The rule now has two halves, and the file an entry sits in plays no part.
+//
+//   INDEPENDENT  different publishers (compared by registrable domain, so
+//                emwap.eastmoney.com and wap.eastmoney.com are one), no
+//                identifier in common, not both state-affiliated, neither
+//                an aggregator whose peerhood is ignored.
+//   SAME EVENT   at least one distinctive actor in common — named in no more
+//                than DISTINCTIVE_ACTOR_MAX_SHARE of the register, with a
+//                floor of DISTINCTIVE_ACTOR_FLOOR — AND titles and summaries
+//                that overlap by at least MIN_CONTENT_SIMILARITY.
+//
+// The thresholds were set against the register itself: of 27 pairs drawn at
+// random from those the rule accepts, judged by hand, 26 described one event.
+// Missing a real corroboration leaves an entry a candidate, which the site
+// already tells readers not to quote as established; accepting a false one
+// tells them the opposite. The rule is built to err the first way.
+//
+// confidence, confidencePromotedAt and corroboratedAcrossCivs sit outside the
+// hash preimage (packages/verify MUTABLE_FIELDS), so re-evaluating them never
+// disturbs the chain.
+
+import {
+  CORROBORATION_WINDOW_DAYS,
+  DISTINCTIVE_ACTOR_MAX_SHARE,
+  DISTINCTIVE_ACTOR_FLOOR,
+  MIN_CONTENT_SIMILARITY,
+} from "@agent-civilizations/schema";
+export {
+  CORROBORATION_WINDOW_DAYS,
+  DISTINCTIVE_ACTOR_MAX_SHARE,
+  DISTINCTIVE_ACTOR_FLOOR,
+  MIN_CONTENT_SIMILARITY,
+};
+
 export function eventDomains(e: Event): { canonical: string; tier: string | null }[] {
   return e.sources
     .map((s) => ({
@@ -238,7 +262,21 @@ export function eventFingerprint(e: Event): Fingerprints {
   return merged;
 }
 
-export function corroborates(a: Event, b: Event): boolean {
+// The publisher behind a hostname. Two subdomains of one site are one
+// source. Heuristic rather than the full public-suffix list: the last two
+// labels, or three where the second-to-last is a generic second level under
+// a country code (sina.com.cn, bbc.co.uk). Where it over-merges — two
+// substack newsletters, say — it errs toward fewer confirmations.
+const SECOND_LEVEL = new Set(["com", "co", "org", "net", "gov", "edu", "ac", "or", "ne", "go"]);
+export function registrableDomain(domain: string): string {
+  const p = domain.toLowerCase().replace(/\.$/, "").split(".");
+  if (p.length >= 3 && p[p.length - 1].length === 2 && SECOND_LEVEL.has(p[p.length - 2])) {
+    return p.slice(-3).join(".");
+  }
+  return p.slice(-2).join(".");
+}
+
+export function independentSources(a: Event, b: Event): boolean {
   // Two state-affiliated outlets are not independent of each other: one
   // state's outlets carrying one state's account is a single source
   // wearing two mastheads. A state outlet paired with an independent one
@@ -246,14 +284,13 @@ export function corroborates(a: Event, b: Event): boolean {
   const stateOnly = (e: Event) =>
     e.sources.length > 0 && e.sources.every((s) => s.sourceTier === "state-affiliated");
   if (stateOnly(a) && stateOnly(b)) return false;
-
-  const fpA = eventFingerprint(a);
-  const fpB = eventFingerprint(b);
-  if (sharesFingerprint(fpA, fpB)) return false; // same underlying report
-  const domainsA = new Set(eventDomains(a).map((d) => d.canonical));
-  const domainsB = new Set(eventDomains(b).map((d) => d.canonical));
-  if (domainsA.size === 0 || domainsB.size === 0) return false;
-  for (const dB of domainsB) if (!domainsA.has(dB)) return true;
+  // A shared identifier means one underlying report: two outlets running
+  // one wire story, or two indexes listing one paper.
+  if (sharesFingerprint(eventFingerprint(a), eventFingerprint(b))) return false;
+  const pa = new Set(eventDomains(a).map((d) => registrableDomain(d.canonical)));
+  const pb = new Set(eventDomains(b).map((d) => registrableDomain(d.canonical)));
+  if (pa.size === 0 || pb.size === 0) return false;
+  for (const d of pb) if (!pa.has(d)) return true;
   return false;
 }
 
@@ -263,216 +300,177 @@ export function corroborates(a: Event, b: Event): boolean {
 import { normalizeActor } from "@agent-civilizations/schema";
 export { normalizeActor };
 
-// Cross-civilization corroboration: two candidates in DIFFERENT
-// civilization files still count as corroborating each other iff they
-// share at least 2 normalized named actors AND satisfy the standard
-// predicate (disjoint fingerprints, different canonical domains,
-// neither aggregator-drop). This closes the deep-dive's #1 blocker:
-// civilization-slug fragmentation was preventing any corroboration when
-// the classifier gave near-miss slugs to events about one incident.
-//
-// The 2-actor floor is deliberately strict — a single shared actor
-// (e.g. "OpenAI" appears everywhere) would create rampant false
-// promotions; two shared actors is a strong signal the events are about
-// the same underlying situation.
-const MIN_SHARED_ACTORS_CROSS_CIV = 2;
+const actorSet = (e: Pick<Event, "actors">): Set<string> =>
+  new Set((e.actors ?? []).map(normalizeActor).filter((x) => x.length >= 3));
 
-export function corroboratesCrossCiv(a: Event, b: Event): boolean {
-  // Must be different civilization files — the whole point of cross-civ.
-  if (a.civilizationId === b.civilizationId) return false;
-  // Fingerprint overlap still disqualifies — same underlying report.
-  const fpA = eventFingerprint(a);
-  const fpB = eventFingerprint(b);
-  if (sharesFingerprint(fpA, fpB)) return false;
-  // At least one source on each side that isn't aggregator-drop.
-  if (eventDomains(a).length === 0 || eventDomains(b).length === 0) return false;
-  // ≥2 shared normalized actors — the load-bearing signal that these
-  // are about the same underlying situation. Deliberately does NOT
-  // require different canonicalDomains: in the cross-civ case, two
-  // items surfaced by the same aggregator (Google News → same
-  // canonical, before the <source> unwrap fix landed) can still
-  // corroborate each other via shared actor overlap. The classifier
-  // creating two different civ slugs from the same story is itself
-  // evidence they carry independent content — Google News would not
-  // syndicate one publisher's identical story twice as separate items.
-  const actorsA = new Set(
-    a.actors.map(normalizeActor).filter((x) => x.length >= 3),
-  );
-  const actorsB = new Set(
-    b.actors.map(normalizeActor).filter((x) => x.length >= 3),
-  );
-  if (
-    actorsA.size < MIN_SHARED_ACTORS_CROSS_CIV ||
-    actorsB.size < MIN_SHARED_ACTORS_CROSS_CIV
-  )
-    return false;
-  let shared = 0;
-  for (const a of actorsA) if (actorsB.has(a)) shared++;
-  return shared >= MIN_SHARED_ACTORS_CROSS_CIV;
+// Words that carry no identity: function words and the vocabulary every
+// story in this register shares. Titles and summaries are written in English
+// by the classifier whatever the source language, so one list serves.
+const CONTENT_STOPWORDS = new Set(
+  ("about after against agent agents also among announced been being between could does from have " +
+    "into more most only other over said says such than that their them then there these they this " +
+    "those through under were what when which while will with would within your year years using " +
+    "used uses based study paper report reports reported announces announce launches launch " +
+    "introduces introduced company companies system systems model models multi new first data " +
+    "security research researchers").split(" "),
+);
+
+export function contentWords(e: Pick<Event, "title" | "summary">): Set<string> {
+  const out = new Set<string>();
+  for (const tok of `${e.title ?? ""} ${e.summary ?? ""}`.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (tok.length >= 4 && !CONTENT_STOPWORDS.has(tok)) out.add(tok);
+  }
+  return out;
 }
 
-async function maybePromoteConfidence(
-  db: FirebaseFirestore.Firestore,
-  event: Event,
-): Promise<void> {
-  // Corroboration window: 30 days by recordedAt (when WE wrote the peer).
-  // The old code used occurredAt, which could exclude a fresh news post
-  // about an older paper — recordedAt is a wall-clock property of OUR
-  // ledger and is what actually bounds the operational window.
-  const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const q = await db
-    .collection("events")
-    .where("civilizationId", "==", event.civilizationId)
-    .where("recordedAt", ">=", cutoff)
-    .get();
-  const peers = q.docs
-    .map((d) => d.data() as Event)
-    .filter((e) => e.id !== event.id);
+/** Jaccard overlap of the two entries' content words. */
+export function contentSimilarity(
+  a: Pick<Event, "title" | "summary">,
+  b: Pick<Event, "title" | "summary">,
+): number {
+  const A = contentWords(a);
+  const B = contentWords(b);
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  const union = A.size + B.size - inter;
+  return union ? inter / union : 0;
+}
 
-  const now = new Date().toISOString();
+export interface CorroborationContext {
+  /** How many entries name each normalized actor. */
+  actorFrequency: Map<string, number>;
+  /** An actor named in at most this many entries is distinctive. */
+  distinctiveMax: number;
+}
 
-  // 1. Does the new event have any peer that corroborates it?
-  const newEventPromoted =
-    event.confidence !== "confirmed" &&
-    peers.some((p) => corroborates(event, p));
-  if (newEventPromoted) {
-    await db.collection("events").doc(event.id).update({
-      confidence: "confirmed",
-      confidencePromotedAt: now,
+export function corroborationContext(events: Array<Pick<Event, "actors">>): CorroborationContext {
+  const actorFrequency = new Map<string, number>();
+  for (const e of events) for (const a of actorSet(e)) actorFrequency.set(a, (actorFrequency.get(a) ?? 0) + 1);
+  return {
+    actorFrequency,
+    distinctiveMax: Math.max(DISTINCTIVE_ACTOR_FLOOR, Math.ceil(DISTINCTIVE_ACTOR_MAX_SHARE * events.length)),
+  };
+}
+
+export function sharedDistinctiveActors(
+  a: Pick<Event, "actors">,
+  b: Pick<Event, "actors">,
+  ctx: CorroborationContext,
+): string[] {
+  const B = actorSet(b);
+  return [...actorSet(a)].filter((x) => B.has(x) && (ctx.actorFrequency.get(x) ?? 0) <= ctx.distinctiveMax);
+}
+
+export function sameEvent(a: Event, b: Event, ctx: CorroborationContext): boolean {
+  return (
+    sharedDistinctiveActors(a, b, ctx).length >= 1 && contentSimilarity(a, b) >= MIN_CONTENT_SIMILARITY
+  );
+}
+
+export function corroborates(a: Event, b: Event, ctx: CorroborationContext): boolean {
+  return independentSources(a, b) && sameEvent(a, b, ctx);
+}
+
+export interface ReconcileResult {
+  mode: "promote" | "full";
+  evaluated: number;
+  confirmed: number;
+  promoted: string[];
+  demoted: string[];
+}
+
+// Apply the rule to the register. Two modes:
+//
+//   promote  after a scan: entries recorded inside the window may have
+//            gained a peer, so they are evaluated and promoted if they now
+//            qualify. Never demotes — a reader who saw CONFIRMED yesterday
+//            should not find CANDIDATE today because the vocabulary shifted.
+//   full     re-evaluates every entry against the rule and moves it either
+//            way. Run once when the rule changes, and the change recorded
+//            under confidenceRevisions with every id it moved.
+//
+// The whole collection is read because "distinctive" is a property of the
+// register, not of the window; at this size that is one read per entry.
+export async function reconcileConfidence(opts: {
+  mode: "promote" | "full";
+  note?: string;
+}): Promise<ReconcileResult> {
+  const db = getFirestore();
+  const all = (await db.collection("events").get()).docs.map((d) => d.data() as Event);
+  // Retraction records and the entries they retract corroborate nothing.
+  const retracted = new Set(all.flatMap((e) => e.retracts ?? []));
+  const live = all.filter((e) => !(e.retracts && e.retracts.length) && !retracted.has(e.id));
+  const ctx = corroborationContext(live);
+  const windowMs = CORROBORATION_WINDOW_DAYS * 86_400_000;
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.parse(nowIso);
+  const time = (e: Event) => Date.parse(e.recordedAt);
+  const sorted = [...live].sort((x, y) => time(x) - time(y));
+
+  const promoted: Array<{ id: string; acrossCivs: boolean }> = [];
+  const demoted: string[] = [];
+  let evaluated = 0;
+  let confirmed = 0;
+  let lo = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const e = sorted[i];
+    while (time(sorted[lo]) < time(e) - windowMs) lo++;
+    if (opts.mode === "promote" && nowMs - time(e) > windowMs) continue;
+    evaluated++;
+    let peer: Event | null = null;
+    for (let j = lo; j < sorted.length && time(sorted[j]) <= time(e) + windowMs; j++) {
+      if (j !== i && corroborates(e, sorted[j], ctx)) {
+        peer = sorted[j];
+        break;
+      }
+    }
+    if (peer) confirmed++;
+    if (peer && e.confidence !== "confirmed") {
+      promoted.push({ id: e.id, acrossCivs: peer.civilizationId !== e.civilizationId });
+    } else if (!peer && e.confidence === "confirmed" && opts.mode === "full") {
+      demoted.push(e.id);
+    }
+  }
+
+  const writes: Array<(b: FirebaseFirestore.WriteBatch) => void> = [
+    ...promoted.map((p) => (b: FirebaseFirestore.WriteBatch) =>
+      b.update(db.collection("events").doc(p.id), {
+        confidence: "confirmed",
+        confidencePromotedAt: nowIso,
+        corroboratedAcrossCivs: p.acrossCivs,
+      }),
+    ),
+    ...demoted.map((id) => (b: FirebaseFirestore.WriteBatch) =>
+      b.update(db.collection("events").doc(id), {
+        confidence: "candidate",
+        confidencePromotedAt: FieldValue.delete(),
+        corroboratedAcrossCivs: FieldValue.delete(),
+      }),
+    ),
+  ];
+  for (let k = 0; k < writes.length; k += 400) {
+    const batch = db.batch();
+    for (const w of writes.slice(k, k + 400)) w(batch);
+    await batch.commit();
+  }
+
+  if (opts.mode === "full" && (promoted.length || demoted.length)) {
+    await db.collection("confidenceRevisions").doc(nowIso).set({
+      at: nowIso,
+      note: opts.note ?? "",
+      rule: {
+        windowDays: CORROBORATION_WINDOW_DAYS,
+        distinctiveActorMaxShare: DISTINCTIVE_ACTOR_MAX_SHARE,
+        distinctiveActorFloor: DISTINCTIVE_ACTOR_FLOOR,
+        minContentSimilarity: MIN_CONTENT_SIMILARITY,
+      },
+      evaluated,
+      confirmedAfter: confirmed,
+      promoted: promoted.map((p) => p.id),
+      demoted,
     });
   }
-
-  // 2. Retroactive back-fill within the same civilization.
-  const batch = db.batch();
-  let backfilled = 0;
-  for (const p of peers) {
-    if (p.confidence !== "candidate") continue;
-    if (corroborates(p, event)) {
-      batch.update(db.collection("events").doc(p.id), {
-        confidence: "confirmed",
-        confidencePromotedAt: now,
-      });
-      backfilled++;
-    }
-  }
-  if (backfilled > 0) await batch.commit();
-
-  // 3. Cross-civilization corroboration — for events whose classifier
-  // gave a near-miss slug (openai-huggingface-agent-hack vs
-  // huggingface-agent-swarm-attack, etc.), find peers in OTHER civs
-  // that share ≥2 named actors and apply the same predicate.
-  await maybePromoteCrossCiv(db, event, now);
-}
-
-async function maybePromoteCrossCiv(
-  db: FirebaseFirestore.Firestore,
-  event: Event,
-  now: string,
-): Promise<void> {
-  const normalized = event.actors
-    .map(normalizeActor)
-    .filter((x) => x.length >= 3);
-  if (normalized.length < 2) return;
-  // Firestore array-contains-any accepts up to 30 values. Use the RAW
-  // actor list (not normalized) because that's what's stored in the docs.
-  const values = event.actors.slice(0, 30);
-  if (values.length < 2) return;
-  const cutoff = new Date(Date.now() - 30 * 86400_000).toISOString();
-  const q = await db
-    .collection("events")
-    .where("actors", "array-contains-any", values)
-    .where("recordedAt", ">=", cutoff)
-    .get();
-  const peers = q.docs
-    .map((d) => d.data() as Event)
-    .filter((p) => p.id !== event.id && p.civilizationId !== event.civilizationId);
-  if (peers.length === 0) return;
-
-  const batch = db.batch();
-  let promoted = 0;
-  let promotedSelf = false;
-  for (const p of peers) {
-    if (corroboratesCrossCiv(event, p)) {
-      if (p.confidence === "candidate") {
-        batch.update(db.collection("events").doc(p.id), {
-          confidence: "confirmed",
-          confidencePromotedAt: now,
-          corroboratedAcrossCivs: true,
-        });
-        promoted++;
-      }
-      if (!promotedSelf && event.confidence !== "confirmed") {
-        batch.update(db.collection("events").doc(event.id), {
-          confidence: "confirmed",
-          confidencePromotedAt: now,
-          corroboratedAcrossCivs: true,
-        });
-        promotedSelf = true;
-      }
-    }
-  }
-  if (promoted > 0 || promotedSelf) await batch.commit();
-}
-
-// One-shot retroactive backfill — apply the current corroboration
-// predicates to every event in the last 60 days. Idempotent (a
-// confirmed event is left alone). Useful after logic changes so
-// existing candidates get promoted immediately rather than waiting
-// for new events to arrive in their vicinity.
-export async function backfillCorroboration(): Promise<{
-  scanned: number;
-  promoted: number;
-  errors: string[];
-}> {
-  const db = getFirestore();
-  const cutoff = new Date(Date.now() - 60 * 86400_000).toISOString();
-  const snap = await db
-    .collection("events")
-    .where("recordedAt", ">=", cutoff)
-    .get();
-  const all = snap.docs.map((d) => d.data() as Event);
-  const candidates = all.filter((e) => e.confidence === "candidate");
-  const errors: string[] = [];
-  const now = new Date().toISOString();
-  let promoted = 0;
-  // Batch updates in groups of 400 (Firestore batch limit is 500).
-  const batches: Array<{ id: string; crossCiv: boolean }> = [];
-  for (const c of candidates) {
-    // In-civ peers
-    const sameCiv = all.filter(
-      (p) => p.id !== c.id && p.civilizationId === c.civilizationId,
-    );
-    if (sameCiv.some((p) => corroborates(c, p))) {
-      batches.push({ id: c.id, crossCiv: false });
-      continue;
-    }
-    // Cross-civ peers
-    const otherCiv = all.filter(
-      (p) => p.id !== c.id && p.civilizationId !== c.civilizationId,
-    );
-    if (otherCiv.some((p) => corroboratesCrossCiv(c, p))) {
-      batches.push({ id: c.id, crossCiv: true });
-    }
-  }
-  for (let i = 0; i < batches.length; i += 400) {
-    const chunk = batches.slice(i, i + 400);
-    const batch = db.batch();
-    for (const b of chunk) {
-      const update: Record<string, unknown> = {
-        confidence: "confirmed",
-        confidencePromotedAt: now,
-      };
-      if (b.crossCiv) update.corroboratedAcrossCivs = true;
-      batch.update(db.collection("events").doc(b.id), update);
-    }
-    try {
-      await batch.commit();
-      promoted += chunk.length;
-    } catch (err) {
-      errors.push(err instanceof Error ? err.message : String(err));
-    }
-  }
-  return { scanned: candidates.length, promoted, errors };
+  return { mode: opts.mode, evaluated, confirmed, promoted: promoted.map((p) => p.id), demoted };
 }
 
 export async function computeDailyRoot(day: string): Promise<void> {

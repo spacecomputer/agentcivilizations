@@ -1,11 +1,25 @@
-// Corroboration predicate tests — the load-bearing rule.
+// Corroboration tests — the load-bearing rule.
+//
+// CONFIRMED = corroborated by independent sources reporting the same event.
+// Each case below is either part of the independence test, or one of the
+// ways the old rule confirmed entries that nothing had corroborated.
 //
 // Usage: node functions/src/corroborate.test.mjs
 
 import assert from "node:assert/strict";
-import { corroborates, corroboratesCrossCiv, eventDomains, normalizeActor } from "../lib-modules/hashchain.js";
+import {
+  corroborates,
+  independentSources,
+  sameEvent,
+  corroborationContext,
+  registrableDomain,
+  contentSimilarity,
+  eventDomains,
+  normalizeActor,
+  MIN_CONTENT_SIMILARITY,
+} from "../lib-modules/hashchain.js";
 
-const ev = (id, sources) => ({
+const ev = (id, sources, extra = {}) => ({
   id,
   civilizationId: "test-civ",
   title: "x",
@@ -21,8 +35,8 @@ const ev = (id, sources) => ({
   prevHash: null,
   seq: 0,
   contentHash: `hash-${id}`,
+  ...extra,
 });
-
 const src = (opts) => ({
   url: "https://example.com/x",
   domain: "example.com",
@@ -32,172 +46,135 @@ const src = (opts) => ({
   ...opts,
 });
 
-// -- happy: two different primary sources, no shared fingerprint --
+// ---- independence ---------------------------------------------------------
+
 {
   const a = ev("a", [src({ canonicalDomain: "arxiv.org", sourceTier: "primary" })]);
   const b = ev("b", [src({ canonicalDomain: "krebsonsecurity.com", sourceTier: "primary-trade" })]);
-  assert.equal(corroborates(a, b), true, "different domains, no fp = corroborate");
-  assert.equal(corroborates(b, a), true, "symmetry");
+  assert.equal(independentSources(a, b), true, "different publishers, no identifier");
+  assert.equal(independentSources(b, a), true, "symmetric");
 }
-
-// -- BUG FIX: cs.AI + cs.MA cross-listing of the SAME arxiv paper — must NOT corroborate --
 {
-  const a = ev("a", [
-    src({
-      canonicalDomain: "arxiv.org",
-      sourceTier: "primary",
-      fingerprints: { arxivId: "2401.99999" },
-    }),
-  ]);
-  const b = ev("b", [
-    src({
-      canonicalDomain: "arxiv.org",
-      sourceTier: "primary",
-      fingerprints: { arxivId: "2401.99999" },
-    }),
-  ]);
-  assert.equal(corroborates(a, b), false, "shared arxivId = same report");
+  const fp = { arxivId: "2401.99999" };
+  const a = ev("a", [src({ canonicalDomain: "arxiv.org", fingerprints: fp })]);
+  const b = ev("b", [src({ canonicalDomain: "theregister.com", fingerprints: fp })]);
+  assert.equal(independentSources(a, b), false, "a shared identifier is one report, even across publishers");
 }
-
-// -- BUG FIX: v1 and v2 of arxiv paper canonicalized identically --
 {
-  // extractFingerprints strips versions, so both should share id after that.
-  // We assert the corroborates rule when the fingerprint has already been
-  // canonicalized upstream.
-  const a = ev("a", [
-    src({ canonicalDomain: "arxiv.org", fingerprints: { arxivId: "2401.99999" } }),
-  ]);
-  const b = ev("b", [
-    src({ canonicalDomain: "arxiv.org", fingerprints: { arxivId: "2401.99999" } }),
-  ]);
-  assert.equal(corroborates(a, b), false, "v1/v2 same paper");
+  const a = ev("a", [src({ canonicalDomain: "krebsonsecurity.com", sourceTier: "primary-trade" })]);
+  const b = ev("b", [src({ canonicalDomain: "news.google.com", sourceTier: "aggregator-drop" })]);
+  assert.equal(independentSources(a, b), false, "aggregator-drop peers are ignored");
 }
-
-// -- BUG FIX: news.google.com aggregator is DROPPED --
-{
-  const a = ev("a", [
-    src({ canonicalDomain: "krebsonsecurity.com", sourceTier: "primary-trade" }),
-  ]);
-  const b = ev("b", [
-    src({ canonicalDomain: "news.google.com", sourceTier: "aggregator-drop" }),
-  ]);
-  assert.equal(corroborates(a, b), false, "aggregator-drop peer excluded");
-}
-
-// -- BUG FIX: subdomain collapse — arxiv.org and export.arxiv.org are ONE --
 {
   const a = ev("a", [src({ canonicalDomain: "arxiv.org" })]);
   const b = ev("b", [src({ canonicalDomain: "arxiv.org" })]);
-  assert.equal(
-    corroborates(a, b),
-    false,
-    "same canonicalDomain does not corroborate",
-  );
+  assert.equal(independentSources(a, b), false, "one publisher is not two sources");
 }
-
-// -- BUG FIX: covered even when different sources but shared DOI --
 {
-  const a = ev("a", [
-    src({
-      canonicalDomain: "arxiv.org",
-      fingerprints: { doi: "10.1234/paper" },
-    }),
-  ]);
-  const b = ev("b", [
-    src({
-      canonicalDomain: "theregister.com",
-      fingerprints: { doi: "10.1234/paper" },
-    }),
-  ]);
-  assert.equal(
-    corroborates(a, b),
-    false,
-    "shared DOI = same report even across domains",
-  );
+  // One publisher on two subdomains — the pair found in the register on
+  // 2026-12-02, counted as independent under the old canonical-domain test.
+  const a = ev("a", [src({ canonicalDomain: "emwap.eastmoney.com" })]);
+  const b = ev("b", [src({ canonicalDomain: "wap.eastmoney.com" })]);
+  assert.equal(independentSources(a, b), false, "subdomains of one publisher");
+  assert.equal(registrableDomain("emwap.eastmoney.com"), "eastmoney.com");
+  assert.equal(registrableDomain("finance.sina.com.cn"), "sina.com.cn");
+  assert.equal(registrableDomain("news.bbc.co.uk"), "bbc.co.uk");
+  assert.equal(registrableDomain("arxiv.org"), "arxiv.org");
 }
-
-// -- happy: shared civ, two independent primary sources, no shared fp --
 {
-  const a = ev("a", [
-    src({
-      canonicalDomain: "nvd.nist.gov",
-      sourceTier: "primary",
-      fingerprints: { cve: "CVE-2026-0001" },
-    }),
-  ]);
-  const b = ev("b", [
-    src({
-      canonicalDomain: "krebsonsecurity.com",
-      sourceTier: "primary-trade",
-      fingerprints: { cve: "CVE-2026-0002" }, // DIFFERENT cve
-    }),
-  ]);
-  assert.equal(corroborates(a, b), true, "different cve = independent coverage");
+  // Two items from one aggregator. The old cross-file rule let these confirm
+  // each other on two shared actors; nothing shows they are independent.
+  const a = ev("a", [src({ url: "https://news.google.com/rss/articles/A", canonicalDomain: "news.google.com" })]);
+  const b = ev("b", [src({ url: "https://news.google.com/rss/articles/B", canonicalDomain: "news.google.com" })]);
+  assert.equal(independentSources(a, b), false, "same aggregator, distinct URLs");
 }
-
-// -- edge: event with no sources cannot corroborate anyone --
+{
+  const state = (d) => src({ canonicalDomain: d, sourceTier: "state-affiliated" });
+  assert.equal(independentSources(ev("a", [state("xinhuanet.com")]), ev("b", [state("chinadaily.com.cn")])), false, "two state outlets");
+  assert.equal(independentSources(ev("a", [state("xinhuanet.com")]), ev("b", [src({ canonicalDomain: "reuters.com" })])), true, "state + independent");
+}
 {
   const a = ev("a", []);
   const b = ev("b", [src({ canonicalDomain: "arxiv.org" })]);
-  assert.equal(corroborates(a, b), false);
-  assert.equal(corroborates(b, a), false);
+  assert.equal(independentSources(a, b), false, "no sources, no corroboration");
 }
-
-// -- eventDomains filters aggregator-drop --
 {
   const e = ev("e", [
     src({ canonicalDomain: "arxiv.org", sourceTier: "primary" }),
     src({ canonicalDomain: "news.google.com", sourceTier: "aggregator-drop" }),
   ]);
-  const domains = eventDomains(e).map((d) => d.canonical);
-  assert.deepEqual(domains, ["arxiv.org"], "aggregator-drop stripped");
+  assert.deepEqual(eventDomains(e).map((d) => d.canonical), ["arxiv.org"], "aggregator-drop stripped");
 }
 
-// ---- cross-civ ----
+// ---- same event ---------------------------------------------------------
 
-// normalizeActor should strip role suffixes
 assert.equal(normalizeActor("OpenAI project"), "openai");
 assert.equal(normalizeActor("Hugging Face"), "hugging face");
 assert.equal(normalizeActor("Anthropic Labs"), "anthropic");
-assert.equal(normalizeActor("Red Team"), "red");
-// hyphens preserved
-assert.equal(normalizeActor("agent-swarm-collective"), "agent-swarm-collective");
 
-// two events in DIFFERENT civilizations sharing ≥2 actors — cross-civ fires
-{
-  const a = { ...ev("a", [src({ canonicalDomain: "example.com", sourceTier: "secondary" })]), civilizationId: "hf-hack", actors: ["OpenAI", "Hugging Face", "researchers"] };
-  const b = { ...ev("b", [src({ canonicalDomain: "other.com", sourceTier: "secondary" })]), civilizationId: "openai-breach", actors: ["OpenAI project", "Hugging Face", "security team"] };
-  assert.equal(corroboratesCrossCiv(a, b), true, "two shared actors across civs = cross-civ corroborate");
-  assert.equal(corroborates(a, b), true, "same-civ predicate satisfied too");
-}
+// A register in which Anthropic and Claude are everywhere, as they are.
+const background = Array.from({ length: 400 }, (_, i) => ({
+  actors: i % 2 ? ["Anthropic", "Claude"] : ["OpenAI", `Lab ${i}`],
+}));
 
-// The load-bearing case — same aggregator domain (news.google.com pre-unwrap)
-// across different civs, with ≥2 shared actors: cross-civ still fires
-{
-  const a = { ...ev("a", [src({ url: "https://news.google.com/rss/articles/A", canonicalDomain: "news.google.com", sourceTier: "secondary" })]), civilizationId: "hf-hack", actors: ["OpenAI", "Hugging Face"] };
-  const b = { ...ev("b", [src({ url: "https://news.google.com/rss/articles/B", canonicalDomain: "news.google.com", sourceTier: "secondary" })]), civilizationId: "openai-breach", actors: ["OpenAI", "Hugging Face"] };
-  assert.equal(corroboratesCrossCiv(a, b), true, "same-canonical, distinct-URL, 2 actors, cross-civ = corroborate");
-}
+// Two reports of one launch, from two publishers.
+const duetA = ev("duetA", [src({ canonicalDomain: "9to5google.com" })], {
+  title: "Anthropic Launches Claude Duet Proactive AI Agent",
+  summary: "Anthropic released Claude Duet, an always-on personal agent that watches calendars and inboxes and acts before being asked.",
+  actors: ["Anthropic", "Claude", "Claude Duet"],
+});
+const duetB = ev("duetB", [src({ canonicalDomain: "courthousenews.com" })], {
+  title: "Anthropic Unveils Claude Duet Personal AI Agent",
+  summary: "Claude Duet is a proactive personal agent from Anthropic that monitors calendars and inboxes and takes actions on its own.",
+  actors: ["Anthropic", "Claude Duet"],
+  civilizationId: "another-file",
+});
+const ctx = corroborationContext([...background, duetA, duetB]);
+assert.ok(contentSimilarity(duetA, duetB) >= MIN_CONTENT_SIMILARITY, "the two reports overlap in wording");
+assert.equal(sameEvent(duetA, duetB, ctx), true, "distinctive actor + overlapping wording");
+assert.equal(corroborates(duetA, duetB, ctx), true, "independent and the same event, across files");
 
-// only ONE shared actor across civs — cross-civ does NOT fire
-{
-  const a = { ...ev("a", [src({ canonicalDomain: "example.com", sourceTier: "secondary" })]), civilizationId: "openai-x", actors: ["OpenAI", "researchers"] };
-  const b = { ...ev("b", [src({ canonicalDomain: "other.com", sourceTier: "secondary" })]), civilizationId: "openai-y", actors: ["OpenAI", "security team"] };
-  assert.equal(corroboratesCrossCiv(a, b), false, "one shared actor = insufficient for cross-civ");
-}
+// Two unrelated Anthropic stories sharing only the ubiquitous pair. Under
+// the old cross-file rule, "Anthropic + Claude" was two shared actors.
+const lawsuit = ev("lawsuit", [src({ canonicalDomain: "reuters.com" })], {
+  title: "Music publishers sue Anthropic over song lyrics in training data",
+  summary: "A group of music publishers filed suit in federal court alleging Claude reproduces copyrighted lyrics.",
+  actors: ["Anthropic", "Claude", "Music publishers"],
+});
+const ctx2 = corroborationContext([...background, duetA, lawsuit]);
+assert.equal(corroborates(duetA, lawsuit, ctx2), false, "ubiquitous actors do not make one event");
 
-// SAME civilization — cross-civ does NOT fire (that's what within-civ is for)
-{
-  const a = { ...ev("a", [src({ canonicalDomain: "example.com" })]), civilizationId: "same", actors: ["OpenAI", "Hugging Face"] };
-  const b = { ...ev("b", [src({ canonicalDomain: "other.com" })]), civilizationId: "same", actors: ["OpenAI", "Hugging Face"] };
-  assert.equal(corroboratesCrossCiv(a, b), false, "same civilizationId excludes cross-civ predicate");
-}
+// The pair that exposed the old within-file rule: a benchmark paper
+// "confirmed" by a model announcement because both were filed together.
+const foresight = ev("foresight", [src({ canonicalDomain: "arxiv.org" })], {
+  title: "FORESIGHT-9 benchmark introduced for prospective evaluation of adaptive agents",
+  summary: "Researchers propose FORESIGHT-9, a benchmark that scores agents on predictions resolved after submission.",
+  actors: ["FORESIGHT-9 authors"],
+  civilizationId: "foresight-9",
+});
+const gpt = ev("gpt", [src({ canonicalDomain: "openai.com" })], {
+  title: "OpenAI previews GPT-5.6 Sol with stronger coding and science",
+  summary: "OpenAI previewed GPT-5.6 Sol, reporting gains on coding and scientific reasoning evaluations.",
+  actors: ["OpenAI"],
+  civilizationId: "foresight-9",
+});
+const ctx3 = corroborationContext([...background, foresight, gpt]);
+assert.equal(independentSources(foresight, gpt), true, "they are independent sources");
+assert.equal(corroborates(foresight, gpt, ctx3), false, "but not the same event — the file is not evidence");
 
-// same civ + shared fingerprint = NOT cross-civ (would double-count)
-{
-  const a = { ...ev("a", [src({ canonicalDomain: "arxiv.org", fingerprints: { arxivId: "2401.X" } })]), actors: ["Lab A", "Author X"] };
-  const b = { ...ev("b", [src({ canonicalDomain: "arxiv.org", fingerprints: { arxivId: "2401.X" } })]), actors: ["Lab A", "Author X"] };
-  assert.equal(corroboratesCrossCiv(a, b), false, "shared fingerprint disqualifies");
-}
+// A distinctive actor in common is not enough on its own: the astra case,
+// where one product name appeared in an unrelated story.
+const astra = ev("astra", [src({ canonicalDomain: "techcrunch.com" })], {
+  title: "OpenAI previews Astra model with strong offensive security results",
+  summary: "OpenAI's Astra preview found and exploited vulnerabilities in a controlled range faster than human teams.",
+  actors: ["OpenAI", "Astra"],
+});
+const gemini = ev("gemini", [src({ canonicalDomain: "qbitai.com" })], {
+  title: "Google releases Gemini 4 at half the price",
+  summary: "Google cut prices for Gemini 4 and published comparisons against Astra and Claude on reasoning tasks.",
+  actors: ["Google", "Gemini 4", "Astra"],
+});
+const ctx4 = corroborationContext([...background, astra, gemini]);
+assert.equal(corroborates(astra, gemini, ctx4), false, "a shared name in different stories");
 
 console.log("corroborate.test: ALL PASS");

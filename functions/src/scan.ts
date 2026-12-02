@@ -3,7 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { SOURCES } from "./sources.js";
 import { fetchAll, type Candidate } from "./ingest.js";
 import { classifyBatch, MAX_CANDIDATES_PER_SCAN, wasJudged } from "./classify.js";
-import { promoteEvent } from "./hashchain.js";
+import { promoteEvent, reconcileConfidence } from "./hashchain.js";
 import { extractFingerprints, isEmpty, mergeFingerprints } from "./fingerprint.js";
 import { resolveCanonical, tierOf, canonicalHostname } from "./tiers.js";
 import { ulid } from "ulid";
@@ -341,6 +341,19 @@ async function scanLocked(
     }
   }
 
+  // Judge the new entries against the whole window under one rule, once,
+  // rather than each against its own file as it was written. Promote-only.
+  // Best-effort: the entries are already committed, and a failure here is
+  // retried by the next scan that promotes anything.
+  let confirmedNow = 0;
+  if (promoted > 0) {
+    try {
+      confirmedNow = (await reconcileConfidence({ mode: "promote" })).promoted.length;
+    } catch (err) {
+      errors.push(`corroboration pass failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   // Tally why items were dropped — without this, a silent parsing or
   // validation failure looks identical to "nothing relevant today".
   const dropReasons: Record<string, number> = {};
@@ -382,6 +395,7 @@ async function scanLocked(
     itemsUnclassified: unanswered,
     modelsBenched: benched,
     itemsPromoted: summary.itemsPromoted,
+    entriesConfirmed: confirmedNow,
     llmCalls: summary.llmCalls,
     tokensUsed: summary.tokensUsed,
     errors: summary.errors,

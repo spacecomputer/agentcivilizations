@@ -1,4 +1,10 @@
-import { CLASSIFIER_MODELS } from "@agent-civilizations/schema";
+import {
+  CLASSIFIER_MODELS,
+  CORROBORATION_WINDOW_DAYS,
+  DISTINCTIVE_ACTOR_FLOOR,
+  DISTINCTIVE_ACTOR_MAX_SHARE,
+  MIN_CONTENT_SIMILARITY,
+} from "@agent-civilizations/schema";
 
 // The methodology page — the one place warmth is permitted: the institution
 // explaining its own rules, the way a good archive's reading-room guide does.
@@ -17,7 +23,7 @@ export const metadata = {
   alternates: { canonical: "https://agentcivilizations.org/about" },
 };
 
-const AMENDED = "2026-09-08";
+const AMENDED = "2026-12-02";
 const REPO = "https://github.com/spacecomputer/agentcivilizations";
 
 export default function AboutPage() {
@@ -83,20 +89,21 @@ export default function AboutPage() {
       <p>
         Two standards of confidence apply throughout.{" "}
         <strong>CONFIRMED</strong> — corroborated by independent sources.{" "}
-        <strong>CANDIDATE</strong> — reported, not yet corroborated. The word
-        doing the work there is <em>independent</em>, so here is the test we
-        actually apply.
+        <strong>CANDIDATE</strong> — reported, not yet corroborated. For one
+        entry to corroborate another, two things must be true, and we test
+        both.
       </p>
       <p>
-        Two sources corroborate only if they sit on different canonical
-        domains and carry no identifier in common. We extract identifiers
-        where they exist — a DOI, an arXiv number, a CVE, a commit hash, a
-        Hacker News item — because two outlets running the same wire story,
-        or two indexes listing one paper, are one report wearing two coats.
-        Aggregators are ranked below the primaries they link to, and some are
-        excluded from corroboration entirely. Fifty-nine domains carry an
-        editorial tier, and that table is in the repository, not in anyone&apos;s
-        head.
+        <strong>The sources are independent.</strong> They come from
+        different publishers, compared by registrable domain so that two
+        subdomains of one site count once, and they carry no identifier in
+        common. We extract identifiers where they exist — a DOI, an arXiv
+        number, a CVE, a commit hash, a Hacker News item — because two outlets
+        running the same wire story, or two indexes listing one paper, are one
+        report wearing two coats. Aggregators are ranked below the primaries
+        they link to, and some are excluded from corroboration entirely. The
+        domains that carry an editorial tier are listed in a table in the
+        repository, not kept in anyone&apos;s head.
       </p>
       <p>
         Two state-affiliated outlets cannot corroborate each other: one
@@ -107,11 +114,35 @@ export default function AboutPage() {
         register can get, since the two press ecosystems rarely share a wire.
       </p>
       <p>
-        Confirmation can also arrive from a different file, when two entries
-        name at least two of the same actors and share no identifier. A
-        candidate is promoted when such a peer appears within thirty days,
-        measured from when <em>we recorded</em> the peer rather than when the
-        event occurred, because that is the clock we can prove.
+        <strong>They report the same event.</strong> Both entries name at
+        least one distinctive actor in common — one named in no more than{" "}
+        {Math.round(DISTINCTIVE_ACTOR_MAX_SHARE * 100)}% of the
+        register&apos;s entries, and never fewer than {DISTINCTIVE_ACTOR_FLOOR}
+        {" "}— and their titles and summaries share at least{" "}
+        {MIN_CONTENT_SIMILARITY} of their content words. A name that appears
+        everywhere, like Anthropic or OpenAI, identifies nothing; a name that
+        appears in a handful of entries, described in overlapping terms,
+        identifies one event. The file an entry was filed under plays no
+        part. Files are the classifier&apos;s grouping, and they are too
+        coarse to stand as evidence that two reports describe one thing. A
+        candidate is promoted when such a peer appears within{" "}
+        {CORROBORATION_WINDOW_DAYS} days, measured from when{" "}
+        <em>we recorded</em> the peer rather than when the event occurred,
+        because that is the clock we can prove.
+      </p>
+      <p>
+        <strong>Amended 2 December 2026.</strong> Until then the register
+        applied a weaker test: an entry was confirmed as soon as an entry
+        from another domain sat in the same file, or an entry in another file
+        shared any two actors. Three entries in four read CONFIRMED, many on
+        the strength of a neighbour about something else — a benchmark paper
+        was confirmed by a model announcement because the two had been filed
+        together, and the pair Anthropic and Claude linked thousands of
+        unrelated stories. On that date every entry was re-evaluated under
+        the rule above. 911 returned to CANDIDATE, 3 were newly confirmed, and
+        141 of 1,396 were confirmed afterwards. Every identifier moved is kept
+        with the revision. Later scans only ever promote; an entry moved back
+        to CANDIDATE once, because the rule that confirmed it was wrong.
       </p>
 
       <h3>How a day is sealed</h3>

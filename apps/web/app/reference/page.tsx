@@ -81,8 +81,8 @@ export default function ReferencePage() {
       </p>
       <p>
         <strong>A candidate is not a finding.</strong> An entry marked{" "}
-        <strong>CANDIDATE</strong> has one source and has not been
-        corroborated.{" "}
+        <strong>CANDIDATE</strong> has not been corroborated by an
+        independent report of the same event.{" "}
         {fig && (
           <>
             Today {fig.candidate} of {fig.events} entries are candidates.{" "}

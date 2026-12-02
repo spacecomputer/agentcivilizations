@@ -8,7 +8,7 @@ import { retractEvent } from "./retract.js";
 import { runCatalog } from "./catalog.js";
 import { buildSnapshot, buildRetractionsFeed, buildFigures, figuresToCsv } from "./reference.js";
 import { buildHealth } from "./health.js";
-import { computeDailyRoot, backfillCorroboration } from "./hashchain.js";
+import { computeDailyRoot, reconcileConfidence } from "./hashchain.js";
 import { BATCH_SIZE, FALLBACK_MODELS, probeClassifierModels } from "./classify.js";
 import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
@@ -315,14 +315,17 @@ export const otsProof = onRequest(
   },
 );
 
-// One-shot retroactive corroboration backfill — apply the current
-// predicates to every event in the last 60 days. Authenticated (Cloud
-// Run default) because it's operator-scoped.
+// Apply the corroboration rule to the register. Default is promote-only,
+// the same pass every scan runs. ?mode=full re-evaluates every entry and can
+// move CONFIRMED back to CANDIDATE; it records every id it moves under
+// confidenceRevisions, with ?note= saying why. Private.
 export const backfillConfirmations = onRequest(
-  { timeoutSeconds: 540, memory: "512MiB", invoker: "private" },
-  async (_req, res) => {
-    const result = await backfillCorroboration();
-    res.json(result);
+  { timeoutSeconds: 540, memory: "1GiB", invoker: "private" },
+  async (req, res) => {
+    const mode = req.query.mode === "full" ? "full" : "promote";
+    const note = typeof req.query.note === "string" ? req.query.note.slice(0, 1000) : undefined;
+    const r = await reconcileConfidence({ mode, note });
+    res.json({ ...r, promoted: r.promoted.length, demoted: r.demoted.length });
   },
 );
 
