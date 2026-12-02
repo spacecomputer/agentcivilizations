@@ -231,7 +231,10 @@ export const nightlyRoot = onSchedule(
   async () => {
     const yesterday = new Date(Date.now() - 86400_000);
     const day = yesterday.toISOString().slice(0, 10);
-    await computeDailyRoot(day);
+    if (!(await computeDailyRoot(day))) {
+      console.log("no entries recorded on", day, "- an empty day has no root");
+      return;
+    }
     console.log("root computed for", day);
     try {
       await anchorDailyRoot(day);
@@ -332,8 +335,8 @@ export const backfillConfirmations = onRequest(
 // Manual root trigger.
 export const computeRoot = onRequest({ invoker: "private" }, async (req, res) => {
   const day = String(req.query.day ?? new Date().toISOString().slice(0, 10));
-  await computeDailyRoot(day);
-  res.json({ ok: true, day });
+  const sealed = await computeDailyRoot(day);
+  res.json({ ok: true, day, sealed, ...(!sealed && { note: "no entries recorded that day; an empty day has no root" }) });
 });
 
 // Atom feed — served fresh every request through the /feed.xml rewrite in

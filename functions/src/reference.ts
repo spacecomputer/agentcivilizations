@@ -48,12 +48,24 @@ export async function buildSnapshot(day: string): Promise<SnapshotResult> {
   if (!rootDoc.exists) {
     // Refusing an unsealed day is the point: a snapshot with no root
     // behind it is just a download, and cannot be cited as fixed.
+    // But say which kind of unsealed. A day that recorded nothing is never
+    // sealed (computeDailyRoot), and "not sealed" alone read as a failure
+    // when Nov 29 to Dec 1 2026, the classifier outage, were simply empty.
+    const latest = await db.collection("roots").where("id", "<=", day).orderBy("id", "desc").limit(1).get();
+    const latestSealed = latest.empty ? null : latest.docs[0].id;
+    const sealsAt = Date.parse(`${day}T00:15:00.000Z`) + 86400_000;
+    const pending = Date.now() < sealsAt + 15 * 60_000;
     return {
       ok: false,
       status: 404,
       body: JSON.stringify({
         error: `${day} is not sealed`,
-        note: "Snapshots exist only for sealed days. Days seal at 00:15 UTC.",
+        reason: pending ? "not-yet" : "no-entries",
+        note: pending
+          ? `${day} seals at 00:15 UTC the following day.`
+          : `No entries were recorded on ${day}, and a day with no entries has no root of its own. Nothing is missing: the chain of roots runs straight across empty days.`,
+        latestSealedDay: latestSealed,
+        ...(latestSealed && { latestSnapshot: `https://agentcivilizations.org/api/snapshot/${latestSealed}.json` }),
       }),
     };
   }

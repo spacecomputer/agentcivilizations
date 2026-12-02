@@ -473,7 +473,8 @@ export async function reconcileConfidence(opts: {
   return { mode: opts.mode, evaluated, confirmed, promoted: promoted.map((p) => p.id), demoted };
 }
 
-export async function computeDailyRoot(day: string): Promise<void> {
+/** Seals `day`. Returns false when the day recorded nothing and so has no root. */
+export async function computeDailyRoot(day: string): Promise<boolean> {
   const db = getFirestore();
   const start = `${day}T00:00:00.000Z`;
   const end = `${day}T23:59:59.999Z`;
@@ -485,7 +486,7 @@ export async function computeDailyRoot(day: string): Promise<void> {
   const hashes = q.docs.map((d) => (d.data() as Event).contentHash);
   // A day with no entries is not sealed — an empty root would serve
   // sha256("") as the ledger's public face and prove nothing.
-  if (hashes.length === 0) return;
+  if (hashes.length === 0) return false;
   const civs = new Set(q.docs.map((d) => (d.data() as Event).civilizationId));
   // New days seal under the RFC 6962 tree so a reader can prove one entry
   // belongs to the day. Days sealed before it keep their flat-v1 root and
@@ -513,4 +514,5 @@ export async function computeDailyRoot(day: string): Promise<void> {
     computedAt: new Date().toISOString(),
     prevRootHash,
   });
+  return true;
 }
