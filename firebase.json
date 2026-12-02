@@ -143,7 +143,9 @@
     ],
     "predeploy": [
       "npm run build -w packages/schema",
-      "npm run build -w apps/web", "node scripts/check-out.mjs"
+      "npm run build -w packages/verify",
+      "npm run build -w apps/web",
+      "node scripts/check-out.mjs"
     ]
   },
   "emulators": {
