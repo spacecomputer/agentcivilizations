@@ -26,6 +26,15 @@ concurrency:
   group: refresh
   cancel-in-progress: false
 
+# Keyless: GitHub's OIDC token is exchanged for a short-lived Google
+# credential through Workload Identity Federation, so there is no service
+# account key to leak or rotate. The provider admits only this repository
+# (by numeric id, which survives a rename and cannot be claimed by a
+# lookalike) running on refs/heads/main. Neither value below is a secret.
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -36,49 +45,17 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Deploying needs a credential this repository may not have yet. A
-      # scheduled job that fails every night trains its owner to ignore it,
-      # which is the same failure mode as the outage that went unnoticed
-      # for eight hours, so the absence is reported once and the run is
-      # ended cleanly instead.
-      - name: Check for deploy credentials
-        id: creds
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$SA" ]; then
-            echo "have=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::FIREBASE_SERVICE_ACCOUNT is not set, so there is nothing to deploy to. Run 'npx firebase init hosting:github --project agent-civilizations' once to create it."
-          else
-            echo "have=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - if: steps.creds.outputs.have == 'true'
-        run: npm ci
-
-      # The build reads the register over the public REST endpoints, so it
-      # needs no credentials of its own and sees exactly what a reader sees.
-      - if: steps.creds.outputs.have == 'true'
-        run: npm run build
-
-      - name: Report what was generated
-        if: steps.creds.outputs.have == 'true'
-        run: |
-          pages=$(find apps/web/out -name '*.html' | wc -l | tr -d ' ')
-          entries=$(find apps/web/out/event -name '*.html' 2>/dev/null | wc -l | tr -d ' ')
-          files=$(find apps/web/out/civilization -name '*.html' 2>/dev/null | wc -l | tr -d ' ')
-          echo "::notice::Generated $pages pages: $entries entries, $files files."
-          # A build that silently produced almost nothing should not be
-          # deployed over a working site.
-          if [ "$entries" -lt 1 ]; then
-            echo "::error::No entry pages were generated; refusing to deploy."
-            exit 1
-          fi
-
-      - if: steps.creds.outputs.have == 'true'
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: google-github-actions/auth@v2
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
-          projectId: agent-civilizations
+          workload_identity_provider: projects/321745450878/locations/global/workloadIdentityPools/github/providers/agentcivilizations
+          service_account: github-action-1352919950@agent-civilizations.iam.gserviceaccount.com
+
+      - run: npm ci
+
+      # The deploy runs firebase.json's hosting predeploy hooks: build the
+      # schema, build the site (which reads the register over the public
+      # REST endpoints, so it sees exactly what a reader sees), then
+      # scripts/check-out.mjs, which refuses to go live if the build covers
+      # less than 80% of the live register. One build, guarded the same way
+      # a hand-run deploy is.
+      - run: npx firebase deploy --only hosting --project agent-civilizations --non-interactive
