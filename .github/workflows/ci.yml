@@ -17,6 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run lint
+      # The suites only ever ran on a developer's machine. Functions' tests
+      # import its compiled modules, which `npm run build` has just made.
+      - run: npm test --workspaces --if-present
 
   # To enable auto-deploy on merge to main, run once locally:
   #   npx firebase init hosting:github --project agent-civilizations
