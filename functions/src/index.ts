@@ -9,7 +9,7 @@ import { runCatalog } from "./catalog.js";
 import { buildSnapshot, buildRetractionsFeed, buildFigures, figuresToCsv } from "./reference.js";
 import { buildHealth } from "./health.js";
 import { computeDailyRoot, reconcileConfidence } from "./hashchain.js";
-import { BATCH_SIZE, FALLBACK_MODELS, buildRoutes, probeClassifierModels } from "./classify.js";
+import { BATCH_SIZE, FALLBACK_MODELS, buildRoutes, probeClassifierModels, probeRoutes } from "./classify.js";
 import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
 import { anchorDailyRoot, upgradeAllPendingProofs } from "./opentimestamps.js";
@@ -38,13 +38,18 @@ function models(): string[] {
 //     npx firebase functions:secrets:set OPENROUTER_BACKSTOP_KEY --project agent-civilizations
 //
 // then add the secret's name below and deploy functions.
-const ENABLED_ROUTE_SECRETS: string[] = [];
+const ENABLED_ROUTE_SECRETS: string[] = ["CLOUDFLARE_AI_TOKEN"];
 const routeSecrets = ENABLED_ROUTE_SECRETS.map((name) => defineSecret(name));
 const scanSecrets = [OPENROUTER_API_KEY, ...routeSecrets];
 
 function routes() {
   const env = (name: string) => (ENABLED_ROUTE_SECRETS.includes(name) ? process.env[name] : undefined);
   const cfToken = env("CLOUDFLARE_AI_TOKEN");
+  if (cfToken && !process.env.CLOUDFLARE_ACCOUNT_ID) {
+    // functions/.env is gitignored; a deploy from a checkout without it
+    // would otherwise switch the route off without a word.
+    console.warn("CLOUDFLARE_AI_TOKEN is set but CLOUDFLARE_ACCOUNT_ID is not; the Cloudflare route is off");
+  }
   return buildRoutes({
     openRouterKey: OPENROUTER_API_KEY.value(),
     models: models(),
@@ -143,9 +148,16 @@ export const nightlyCatalog = onSchedule(
 //   curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
 //     "<url>?size=25"
 export const probeModels = onRequest(
-  { secrets: [OPENROUTER_API_KEY], timeoutSeconds: 300, memory: "256MiB", invoker: "private" },
+  { secrets: scanSecrets, timeoutSeconds: 300, memory: "256MiB", invoker: "private" },
   async (req, res) => {
     const size = Math.min(Math.max(Number(req.query.size) || BATCH_SIZE, 1), 40);
+    // ?routes=extra probes the configured non-OpenRouter-free routes
+    // (Cloudflare, and the paid backstop if enabled — one paid call).
+    if (req.query.routes === "extra") {
+      const extra = routes().filter((r) => r.provider !== "openrouter");
+      res.json({ size, probedAt: new Date().toISOString(), results: await probeRoutes(extra, size) });
+      return;
+    }
     let list: string[];
     if (typeof req.query.models === "string" && req.query.models.trim()) {
       list = req.query.models.split(",").map((m) => m.trim()).filter(Boolean);

@@ -613,7 +613,7 @@ export async function classifyBatch(
         if (f.kind === "timeout") {
           // A strike only for a call that started after the route's last
           // timeout ended: overlapping calls caught in one stall count once.
-          if (callStart > (lastTimeoutAt[route.id] ?? -Infinity)) {
+          if (callStart >= (lastTimeoutAt[route.id] ?? -Infinity)) {
             timeouts[route.id] = (timeouts[route.id] ?? 0) + 1;
           }
           lastTimeoutAt[route.id] = now();
@@ -726,6 +726,11 @@ export async function probeClassifierModels(
   models: string[],
   size = BATCH_SIZE,
 ): Promise<ProbeResult[]> {
+  return probeRoutes(models.map((m) => openRouterRoute(m, apiKey)), size);
+}
+
+/** Probe any routes — including Cloudflare and the backstop — with the real prompt and parser. */
+export async function probeRoutes(routes: Route[], size = BATCH_SIZE): Promise<ProbeResult[]> {
   const items: Candidate[] = Array.from({ length: size }, (_, i) => {
     const p = PROBE_ITEMS[i % PROBE_ITEMS.length];
     return {
@@ -740,10 +745,11 @@ export async function probeClassifierModels(
   });
   const expected = items.map((_, i) => PROBE_ITEMS[i % PROBE_ITEMS.length].keep);
   return Promise.all(
-    models.map(async (model): Promise<ProbeResult> => {
+    routes.map(async (route): Promise<ProbeResult> => {
+      const model = route.id;
       const t0 = Date.now();
       try {
-        const { raw } = await callRoute(openRouterRoute(model, apiKey), items, []);
+        const { raw } = await callRoute(route, items, []);
         const { outputs, returned, valid } = parseOutputsDetailed(raw, size);
         let judged = 0;
         let agree = 0;
