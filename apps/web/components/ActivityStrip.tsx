@@ -5,8 +5,17 @@
 //
 // Spec deviation, documented: the spec asks for a build-time SVG, but the
 // site is a static export whose data lives client-side in Firestore, so
-// the strip draws once at load from the latest records. The window is
-// capped and the caption says so — no silent caps.
+// the strip draws once at load. Counts come from /api/figures.json, which
+// tallies every entry server-side. It used to count the newest 500 records
+// in the browser; when the classifier recovered in December 2026 the newest
+// 500 all fell within three days and three months of history drew as empty.
+// If the endpoint cannot be read it falls back to that window, and the
+// caption says which it is showing — no silent caps.
+//
+// Height is the square root of the day's count, and the caption says so.
+// Daily volume rose roughly twentyfold when classification capacity was
+// restored, which is a change in the register's sensitivity rather than in
+// the world; on a linear scale every earlier day would draw as a sliver.
 //
 // Target size (WCAG 2.5.8): day links are narrower than 24px by the
 // nature of a 90-column strip; every day they link to is equally
@@ -29,17 +38,29 @@ interface DayBucket {
   sealed: boolean;
 }
 
+type Daily = Array<{ day: string } & Record<Category, number>>;
+
+async function dailyFromFigures(): Promise<Daily | null> {
+  try {
+    const r = await fetch("/api/figures.json");
+    if (!r.ok) return null;
+    const j = (await r.json()) as { daily?: Daily };
+    return Array.isArray(j.daily) && j.daily.length ? j.daily : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ActivityStrip() {
   const [buckets, setBuckets] = useState<DayBucket[] | null>(null);
+  const [complete, setComplete] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [events, roots] = await Promise.all([
-          recentEvents(WINDOW),
-          allRoots(),
-        ]);
+        const [daily, roots] = await Promise.all([dailyFromFigures(), allRoots()]);
+        const events = daily ? [] : await recentEvents(WINDOW);
         if (cancelled) return;
         const sealedDays = new Set(roots.map((r) => r.id));
         const today = new Date();
@@ -54,10 +75,18 @@ export function ActivityStrip() {
           });
         }
         const index = new Map(out.map((b) => [b.day, b]));
-        for (const e of events) {
-          const b = index.get(utcDay(e.recordedAt));
-          if (b) b.counts[e.category]++;
+        if (daily) {
+          for (const d of daily) {
+            const b = index.get(d.day);
+            if (b) for (const c of CATS) b.counts[c] = d[c] ?? 0;
+          }
+        } else {
+          for (const e of events) {
+            const b = index.get(utcDay(e.recordedAt));
+            if (b) b.counts[e.category]++;
+          }
         }
+        setComplete(Boolean(daily));
         setBuckets(out);
       } catch {
         if (!cancelled) setBuckets([]);
@@ -70,10 +99,8 @@ export function ActivityStrip() {
 
   if (!buckets || buckets.length === 0) return null;
 
-  const max = Math.max(
-    1,
-    ...buckets.map((b) => CATS.reduce((s, c) => s + b.counts[c], 0)),
-  );
+  const total = (b: DayBucket) => CATS.reduce((s, c) => s + b.counts[c], 0);
+  const maxRoot = Math.sqrt(Math.max(1, ...buckets.map(total)));
   const W = 900;
   const H = 96;
   const baseline = 78;
@@ -96,11 +123,14 @@ export function ActivityStrip() {
           strokeWidth="1"
         />
         {buckets.map((b, i) => {
-          const total = CATS.reduce((s, c) => s + b.counts[c], 0);
+          const dayTotal = total(b);
           const x = i * slot;
           let y = baseline;
+          // The bar's height is √total; its segments split that height by
+          // each category's share of the day.
+          const barH = dayTotal ? (Math.sqrt(dayTotal) / maxRoot) * (baseline - 8) : 0;
           const segments = CATS.filter((c) => b.counts[c] > 0).map((c) => {
-            const h = Math.max(2, (b.counts[c] / max) * (baseline - 8));
+            const h = Math.max(2, (b.counts[c] / dayTotal) * barH);
             y -= h;
             return (
               <rect
@@ -124,14 +154,14 @@ export function ActivityStrip() {
           ) : null;
           // Quiet, unsealed days are not links — a focus stop with nothing
           // behind it is a trap, not a control.
-          if (total === 0 && !b.sealed) {
+          if (dayTotal === 0 && !b.sealed) {
             return <g key={b.day}>{segments}</g>;
           }
           return (
             <a
               key={b.day}
               href={`/?until=${b.day}`}
-              aria-label={`${b.day}: ${total} ${total === 1 ? "event" : "events"}${b.sealed ? ", sealed" : ""}`}
+              aria-label={`${b.day}: ${dayTotal} ${dayTotal === 1 ? "event" : "events"}${b.sealed ? ", sealed" : ""}`}
             >
               {/* full-column hit area so the link has real geometry */}
               <rect x={x} y="0" width={slot} height={H} fill="transparent" />
@@ -143,8 +173,8 @@ export function ActivityStrip() {
       </svg>
       <figcaption>
         <span className="mono dim strip-caption">
-          LAST {DAYS} DAYS · LATEST {WINDOW} RECORDS · BRONZE TICKS MARK
-          SEALED ROOTS
+          LAST {DAYS} DAYS · {complete ? "ALL RECORDS" : `LATEST ${WINDOW} RECORDS ONLY`} · HEIGHT ∝ √ENTRIES ·
+          BRONZE TICKS MARK SEALED ROOTS
         </span>
         <span className="strip-legend" aria-hidden="true">
           {CATS.map((c) => (

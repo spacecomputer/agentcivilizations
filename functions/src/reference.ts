@@ -186,8 +186,42 @@ ${entries}
 
 // ----------------------------------------------------------------- figures
 
+export interface DailyCount {
+  day: string;
+  coordination: number;
+  security: number;
+  community: number;
+  speculative: number;
+}
+
+/** Days covered by Figures.daily. */
+export const DAILY_DAYS = 90;
+
+/**
+ * Entries recorded per UTC day for the last DAILY_DAYS days (today last), by
+ * category, counted from every entry. The homepage strip used to count the
+ * newest 500 entries in the browser; once the classifier recovered in
+ * December the newest 500 all fell in three days, and three months of history
+ * drew as empty.
+ */
+export function dailyCounts(events: Array<Pick<Event, "recordedAt" | "category">>, now: Date): DailyCount[] {
+  const out: DailyCount[] = [];
+  for (let i = DAILY_DAYS - 1; i >= 0; i--) {
+    const day = new Date(now.getTime() - i * 86400_000).toISOString().slice(0, 10);
+    out.push({ day, coordination: 0, security: 0, community: 0, speculative: 0 });
+  }
+  const index = new Map(out.map((d) => [d.day, d]));
+  for (const e of events) {
+    const b = e.recordedAt ? index.get(e.recordedAt.slice(0, 10)) : undefined;
+    if (b && e.category in b && e.category !== ("day" as never)) (b[e.category as keyof Omit<DailyCount, "day">] as number)++;
+  }
+  return out;
+}
+
 export interface Figures {
   generatedAt: string;
+  /** See dailyCounts. */
+  daily: DailyCount[];
   sealedThrough: string | null;
   events: number;
   confirmed: number;
@@ -238,8 +272,10 @@ export async function buildFigures(): Promise<Figures> {
   }
   const occ = events.map((e) => e.occurredAt).filter(Boolean).sort();
   const rec = events.map((e) => e.recordedAt).filter(Boolean).sort();
+  const now = new Date();
   return {
-    generatedAt: new Date().toISOString(),
+    generatedAt: now.toISOString(),
+    daily: dailyCounts(events, now),
     sealedThrough: roots.length ? roots[roots.length - 1].id : null,
     events: events.length,
     confirmed: events.filter((e) => e.confidence === "confirmed").length,
