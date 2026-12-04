@@ -76,7 +76,12 @@ export default function AboutPage() {
             <span className="mono">{m.replace(/:free$/, "")}</span>
           </span>
         ))}
-        . Which one answered the most recent scan is printed on{" "}
+        . If none of them answers, the same Gemma model is tried on a second,
+        unrelated free provider,{" "}
+        <span className="mono">@cf/google/gemma-4-26b-a4b-it</span> on
+        Cloudflare Workers AI, so an outage at one provider does not stop the
+        register. Every scan records which of these judged each batch. Which
+        one answered the most recent scan is printed on{" "}
         <a href="/stats">the statistics page</a>. What survives is entered into the register:
         hashed, bound to the entry before it, and never edited again.
       </p>
