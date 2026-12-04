@@ -12,7 +12,7 @@ import { computeDailyRoot, reconcileConfidence } from "./hashchain.js";
 import { BATCH_SIZE, FALLBACK_MODELS, buildRoutes, probeClassifierModels, probeRoutes } from "./classify.js";
 import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
-import { anchorDailyRoot, upgradeAllPendingProofs } from "./opentimestamps.js";
+import { anchorDailyRoot, stampMissing, upgradeAllPendingProofs } from "./opentimestamps.js";
 import { runOrigins } from "./origins.js";
 
 initializeApp();
@@ -265,16 +265,22 @@ export const nightlyRoot = onSchedule(
   async () => {
     const yesterday = new Date(Date.now() - 86400_000);
     const day = yesterday.toISOString().slice(0, 10);
-    if (!(await computeDailyRoot(day))) {
+    if (await computeDailyRoot(day)) {
+      console.log("root computed for", day);
+      try {
+        await anchorDailyRoot(day);
+        console.log("ots stamped", day);
+      } catch (err) {
+        console.warn("ots anchor failed", err);
+      }
+    } else {
       console.log("no entries recorded on", day, "- an empty day has no root");
-      return;
     }
-    console.log("root computed for", day);
+    // Whatever happened tonight, retry any earlier root still without a stamp.
     try {
-      await anchorDailyRoot(day);
-      console.log("ots stamped", day);
+      console.log("ots retry", await stampMissing());
     } catch (err) {
-      console.warn("ots anchor failed", err);
+      console.warn("ots retry failed", err);
     }
   },
 );
@@ -368,7 +374,13 @@ export const backfillConfirmations = onRequest(
 
 // Manual root trigger.
 export const computeRoot = onRequest({ invoker: "private" }, async (req, res) => {
-  const day = String(req.query.day ?? new Date().toISOString().slice(0, 10));
+  // The day must be named, and must be over. It used to default to today,
+  // and a manual run could seal a day still being filled.
+  const day = String(req.query.day ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= new Date().toISOString().slice(0, 10)) {
+    res.status(400).json({ ok: false, error: "pass ?day=YYYY-MM-DD for a completed UTC day" });
+    return;
+  }
   const sealed = await computeDailyRoot(day);
   res.json({ ok: true, day, sealed, ...(!sealed && { note: "no entries recorded that day; an empty day has no root" }) });
 });

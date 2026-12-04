@@ -148,6 +148,28 @@ export async function anchorDailyRoot(day: string): Promise<void> {
   }
 }
 
+// Stamp every root that has none. A stamp that failed on the night (a
+// calendar server down) was never tried again, so that day's root stood
+// without a Bitcoin anchor for good. The nightly job calls this after
+// sealing, so each night retries every earlier miss.
+export async function stampMissing(): Promise<{ attempted: number; stamped: number }> {
+  const db = getFirestore();
+  const snap = await db.collection("roots").get();
+  let attempted = 0;
+  let stamped = 0;
+  for (const d of snap.docs) {
+    if ((d.data() as { otsProof?: string }).otsProof) continue;
+    attempted++;
+    try {
+      await anchorDailyRoot(d.id);
+      if (((await d.ref.get()).data() as { otsProof?: string }).otsProof) stamped++;
+    } catch (err) {
+      console.warn("ots retry failed for", d.id, err);
+    }
+  }
+  return { attempted, stamped };
+}
+
 // Weekly upgrade pass — walk roots with an incomplete proof and try to
 // attach the Bitcoin block header. Idempotent; safe to run repeatedly.
 export async function upgradeAllPendingProofs(): Promise<{

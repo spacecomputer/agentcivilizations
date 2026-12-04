@@ -475,7 +475,15 @@ export async function reconcileConfidence(opts: {
 
 /** Seals `day`. Returns false when the day recorded nothing and so has no root. */
 export async function computeDailyRoot(day: string): Promise<boolean> {
+  // A day is sealed once it is over. Sealing today would freeze a root over
+  // a partial day and leave the rest of it outside every root.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= new Date().toISOString().slice(0, 10)) {
+    throw new Error(`refusing to seal ${day}: only completed UTC days can be sealed`);
+  }
   const db = getFirestore();
+  // Already sealed: leave it. A second write used to replace the root and
+  // erase the stamp (otsProof) and Bitcoin attestation attached to it.
+  if ((await db.collection("roots").doc(day).get()).exists) return true;
   const start = `${day}T00:00:00.000Z`;
   const end = `${day}T23:59:59.999Z`;
   const q = await db
@@ -505,14 +513,22 @@ export async function computeDailyRoot(day: string): Promise<boolean> {
     ? null
     : (prevQ.docs[0].data() as { merkleRoot: string }).merkleRoot;
 
-  await db.collection("roots").doc(day).set({
-    id: day,
-    merkleRoot,
-    rootAlgo: DEFAULT_ROOT_ALGO,
-    eventCount: hashes.length,
-    civilizationCount: civs.size,
-    computedAt: new Date().toISOString(),
-    prevRootHash,
-  });
+  // create(), not set(): if another run sealed the day meanwhile this fails
+  // rather than overwrites.
+  try {
+    await db.collection("roots").doc(day).create({
+      id: day,
+      merkleRoot,
+      rootAlgo: DEFAULT_ROOT_ALGO,
+      eventCount: hashes.length,
+      civilizationCount: civs.size,
+      computedAt: new Date().toISOString(),
+      prevRootHash,
+    });
+  } catch (err) {
+    // 6 = ALREADY_EXISTS: a concurrent run sealed it first. Same day, same
+    // entries, so nothing is lost; the first writer's root stands.
+    if ((err as { code?: number }).code !== 6) throw err;
+  }
   return true;
 }
