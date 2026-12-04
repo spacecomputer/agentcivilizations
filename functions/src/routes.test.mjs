@@ -212,7 +212,8 @@ await withFetch(
 // 11. The Cloudflare route carries an output budget; OpenRouter routes do not.
 {
   const [cf] = buildRoutes({ openRouterKey: "k", models: [], cloudflare: { accountId: "a", token: "t" } });
-  assert.equal(cf.extra.max_tokens, 2048);
+  assert.equal(cf.extra.max_completion_tokens, 4096);
+  assert.equal(cf.extra.chat_template_kwargs.enable_thinking, false);
   assert.equal(free[0].extra, undefined);
 }
 

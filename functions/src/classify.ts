@@ -69,17 +69,17 @@ Output a STRICT JSON object with one key, "items", holding an array with exactly
 For an item you REJECT, output only: {"keep": false, "reason": "<at most 12 words>"}
 Most items are rejected, and the short form is all a rejection needs.
 
-For an item you KEEP, output the full object:
+For an item you KEEP, output the full object. Every field is required for a keep: an item without a civilizationHint, title and summary cannot be entered, so if you cannot name the grouping, invent a short slug as described above.
 {"items": [
   {
     "keep": true,
     "category": "coordination"|"security"|"community"|"speculative",
-    "civilizationHint": "<slug>"|null,
-    "civilizationName": "<the same grouping, written for a reader>"|null,
+    "civilizationHint": "<slug>",
+    "civilizationName": "<the same grouping, written for a reader>",
     "actors": ["Every named entity in the story — orgs, products, projects, named individuals. Include ALL of them, not just the primary. Corroboration across coverage of the same incident depends on this list being complete: an OpenAI-plus-Hugging-Face story must list BOTH orgs, not just one. Include named researchers when the piece identifies them. Aim for 2-6 actors on any story about an event; a single-actor list is usually a signal you missed an entity."],
     "tags": ["short", "descriptive"],
-    "title": "Rewritten neutral title, <=100 chars"|null,
-    "summary": "2 factual sentences about what happened."|null,
+    "title": "Rewritten neutral title, <=100 chars",
+    "summary": "2 factual sentences about what happened.",
     "reason": "One-sentence justification for keep/drop."
   }
 ]}`;
@@ -157,7 +157,10 @@ export function buildRoutes(opts: {
       // Workers AI's default output budget is 256 tokens, which cuts off a
       // batch of eight mid-array. Not set globally: the reasoning models on
       // OpenRouter spend output tokens thinking, and a cap would starve them.
-      extra: { max_tokens: 2048 },
+      // Thinking is switched off here: probed on 2026-12-04 with it on, Gemma
+      // spent all 2,048 tokens reasoning and returned no answer at all
+      // (finish_reason "length"). Classification needs no visible reasoning.
+      extra: { max_completion_tokens: 4096, chat_template_kwargs: { enable_thinking: false } },
     });
   }
   if (opts.backstopKey) {
@@ -765,7 +768,9 @@ export async function probeRoutes(routes: Route[], size = BATCH_SIZE): Promise<P
           returned,
           valid,
           agreement: judged ? Math.round((agree / judged) * 100) / 100 : null,
-          detail: "",
+          // Why any answer did not count, so a route that keeps but cannot
+          // fill an entry is visible from one probe.
+          detail: [...new Set(outputs.filter((o) => !wasJudged(o) || o.reason?.startsWith("classifier output failed")).map((o) => o.reason))].join(" | ").slice(0, 400),
         };
       } catch (err) {
         const why = describe(classifyFailure(err));
