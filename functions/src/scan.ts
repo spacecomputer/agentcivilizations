@@ -31,6 +31,9 @@ export interface ScanSummary {
 // pipeline; the function's own limit is 540s, inside it.
 const LOCK_TTL_MS = 10 * 60_000;
 
+// How much of a source's excerpt an entry keeps (see where it is used).
+export const RAW_EXCERPT_CHARS = 300;
+
 async function acquireScanLock(
   runId: string,
 ): Promise<{ ok: true } | { ok: false; heldBy: string; since: string }> {
@@ -557,7 +560,12 @@ async function scanLocked(
           domain: c.domain,
           title: c.title,
           fetchedAt: startedAt,
-          rawExcerpt: c.excerpt.slice(0, 2000),
+          // 300 characters, not 2000. This text is a publisher's, and it is
+          // hashed permanently into every entry, where it can never be
+          // taken down. The model still reads up to 800 characters; the
+          // entry keeps the opening, enough to show what it judged on.
+          // Entries recorded before 2026-12-04 hold up to 2,000.
+          rawExcerpt: c.excerpt.slice(0, RAW_EXCERPT_CHARS),
           ...(resolved?.canonicalUrl && { canonicalUrl: resolved.canonicalUrl }),
           canonicalDomain,
           sourceTier,

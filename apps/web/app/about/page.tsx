@@ -86,8 +86,10 @@ export default function AboutPage() {
         hashed, bound to the entry before it, and never edited again.
       </p>
       <p>
-        Every entry stores the verbatim excerpt it was judged on, so you can
-        see what the classifier saw. A model deciding what enters a public
+        Every entry stores the opening of the source text it was judged on:
+        the first 300 characters, since 4 December 2026 (earlier entries hold
+        up to 2,000). The model reads up to 800, so the stored passage is
+        what it saw, not all of it. A model deciding what enters a public
         record is the weakest link in this system, and we would rather you
         knew which model, on what text.
       </p>
