@@ -1,6 +1,6 @@
 # The register's ledger data
 
-Version 1. Effective: [YYYY-MM-DD, set at the governance commit]
+Version 1. Effective: 2026-12-07
 
 This file governs the hack ledger: the records in the `ledger` collection and
 everything published from them. It adds terms for that ledger and is read
