@@ -10,38 +10,17 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# id-token is for the read-only reveals export on pushes to main (below).
+# The federation provider admits only refs/heads/main, so a pull request,
+# including one from a fork, can never obtain a credential.
 permissions:
   contents: read
+  id-token: write
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run lint
-      # The suites only ever ran on a developer's machine. Functions' tests
-      # import its compiled modules, which `npm run build` has just made.
-      - run: npm test --workspaces --if-present
-      # No workflow may publish what the reveals export fetched.
-      - run: node scripts/check-workflows.mjs
-      # The hack-ledger switches and the deploy wiring (functions, firebase.json, launch.js) must agree.
-      - run: node scripts/ledger/check-wiring.mjs
-      # The "no trace of /hacks while hacksPublic is false" invariant, on every
-      # push and not only at deploy. No network: the live comparison is skipped.
-      - name: check-out (offline)
-        run: |
-          if [ -d apps/web/out ]; then
-            AC_SKIP_LIVE=1 node scripts/check-out.mjs
-          else
-            echo "apps/web/out was not produced by the build; nothing to check"
-          fi
-
+  # NOTE: this job is listed before `build` on purpose. scripts/check-workflows.mjs
+  # rejects any upload-artifact that follows the reveals export in a file, and
+  # `build` (below) runs that export.
   # The ledger tools against the Firestore emulator. No credentials: the
   # scripts refuse anything but a loopback emulator and a demo- project.
   ledger:
@@ -131,3 +110,53 @@ jobs:
   #         firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
   #         channelId: live
   #         projectId: agent-civilizations
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      # The suites only ever ran on a developer's machine. Functions' tests
+      # import its compiled modules, which `npm run build` has just made.
+      - run: npm test --workspaces --if-present
+      # No workflow may publish what the reveals export fetched.
+      - run: node scripts/check-workflows.mjs
+      # The hack-ledger switches and the deploy wiring (functions, firebase.json, launch.js) must agree.
+      - run: node scripts/ledger/check-wiring.mjs
+      # The "no trace of /hacks while hacksPublic is false" invariant, and,
+      # once the pages are public, the proof that no revealed value is in the
+      # build. No network for the register: the live comparison is skipped.
+      #
+      # While hacksPublic is true check-out fails closed without an export of
+      # ledgerReveals. A push to main gets one, read-only, exactly as the
+      # nightly refresh does. A pull request cannot (no credential), so there
+      # it is skipped with a message; the push that follows merging, and the
+      # nightly deploy, run the full check, and a deploy refuses without it.
+      - name: Is the hack ledger public?
+        id: hacks
+        run: echo "public=$(node -e 'process.stdout.write(String(require("./apps/web/config/launch.js").hacksPublic))')" >> "$GITHUB_OUTPUT"
+      - uses: google-github-actions/auth@v2
+        if: steps.hacks.outputs.public == 'true' && github.event_name == 'push'
+        with:
+          workload_identity_provider: projects/321745450878/locations/global/workloadIdentityPools/github/providers/agentcivilizations
+          service_account: github-action-1352919950@agent-civilizations.iam.gserviceaccount.com
+      - name: Export the reveals for the leak check
+        if: steps.hacks.outputs.public == 'true' && github.event_name == 'push'
+        run: |
+          node scripts/ledger/export.mjs --out "$RUNNER_TEMP/ledger-export" --project agent-civilizations
+          echo "AC_REVEALS_FILE=$RUNNER_TEMP/ledger-export/reveals.json" >> "$GITHUB_ENV"
+      - name: check-out (offline)
+        run: |
+          if [ ! -d apps/web/out ]; then
+            echo "apps/web/out was not produced by the build; nothing to check"
+          elif [ "${{ steps.hacks.outputs.public }}" = "true" ] && [ "${{ github.event_name }}" != "push" ]; then
+            echo "hacksPublic is true and a pull request has no credential to export the reveals; the leak check runs on the push to main and at deploy"
+          else
+            AC_SKIP_LIVE=1 node scripts/check-out.mjs
+          fi
