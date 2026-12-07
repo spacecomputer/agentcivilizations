@@ -30,7 +30,7 @@ jobs:
       - run: npm test --workspaces --if-present
       # No workflow may publish what the reveals export fetched.
       - run: node scripts/check-workflows.mjs
-      # The hack-ledger switches are off: nothing in the tree may be wired to them.
+      # The hack-ledger switches and the deploy wiring (functions, firebase.json, launch.js) must agree.
       - run: node scripts/ledger/check-wiring.mjs
       # The "no trace of /hacks while hacksPublic is false" invariant, on every
       # push and not only at deploy. No network: the live comparison is skipped.

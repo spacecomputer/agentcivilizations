@@ -478,12 +478,12 @@ export const summarizeNow = onRequest(
   },
 );
 
-// The hack ledger (see ledger.ts). LEDGER_ENABLED is false, so none of
-// these exist as functions and a deploy creates nothing. Flipping it adds
+// The hack ledger (see ledger.ts). LEDGER_ENABLED is true: this adds
 // ledgerApi (public, read-only), nightlyLedgerSeal (00:25 UTC),
-// upgradeLedgerOts and sealLedgerDayManual (private). A hosting rewrite for
-// /api/ledger/** must be added to firebase.json at the same time, not before:
-// a rewrite to a function that does not exist fails the hosting deploy.
+// upgradeLedgerOts and sealLedgerDayManual (private). The /api/ledger/**
+// rewrite in firebase.json must go live after these functions exist (a
+// rewrite to a function that does not exist fails the hosting deploy), and
+// scripts/ledger/check-wiring.mjs fails if the two disagree.
 const ledgerFns = LEDGER_ENABLED ? buildLedgerFunctions() : undefined;
 export const ledgerApi = ledgerFns?.ledgerApi;
 export const nightlyLedgerSeal = ledgerFns?.nightlyLedgerSeal;

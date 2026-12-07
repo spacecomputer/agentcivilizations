@@ -43,8 +43,8 @@ import {
   type LedgerKind,
 } from "@agent-civilizations/schema";
 
-/** Deploy switch. Do not flip it until the staging dry run is done. */
-export const LEDGER_ENABLED = false as boolean;
+/** Deploy switch. True: the backend (API, nightly seal, OTS upgrade) deploys. It publishes no record by itself; minting is a separate, owner-run act. */
+export const LEDGER_ENABLED = true as boolean;
 
 export const LEDGER = "ledger";
 export const LEDGER_HEAD = "ledgerHead";

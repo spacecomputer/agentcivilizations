@@ -151,6 +151,13 @@
         }
       },
       {
+        "source": "/api/ledger/**",
+        "function": {
+          "functionId": "ledgerApi",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/event/**",
         "destination": "/event.html"
       },

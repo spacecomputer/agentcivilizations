@@ -970,8 +970,9 @@ await test("separate stream: minting, sealing and reading never touch roots or e
   }
 });
 
-await test("switch: LEDGER_ENABLED is false, index.ts defines nothing unless it is true, and write routes are private", async () => {
-  assert.equal(LEDGER_ENABLED, false);
+await test("switch: LEDGER_ENABLED is true (the backend flip), index.ts defines nothing unless it is true, and write routes are private", async () => {
+  // The value is the flip commit; scripts/ledger/check-wiring.mjs ties it to firebase.json.
+  assert.equal(LEDGER_ENABLED, true);
   const indexSrc = readFileSync(join(here, "index.ts"), "utf8");
   assert.match(indexSrc, /LEDGER_ENABLED \? buildLedgerFunctions\(\) : undefined/);
   assert.ok(!/export const (ledgerApi|nightlyLedgerSeal|upgradeLedgerOts|sealLedgerDayManual)\s*=\s*(onRequest|onSchedule)/.test(indexSrc));
@@ -987,10 +988,13 @@ await test("switch: LEDGER_ENABLED is false, index.ts defines nothing unless it 
   const src = readFileSync(join(here, "ledgerFunctions.ts"), "utf8");
   assert.match(src, /req\.method !== "GET" && req\.method !== "HEAD"/);
   assert.equal((src.match(/invoker: "public"/g) ?? []).length, 1);
-  // the disabled public route answers 404 even if somehow deployed
-  const res = { code: 0, body: null, headers: {}, set(k, v) { this.headers[k] = v; return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, send(b) { this.body = b; return this; } };
-  await fns.ledgerApi({ method: "GET", path: "/api/ledger/head", query: {} }, res);
-  assert.equal(res.code, 404);
+  // the route is guarded by the switch in source, and while the switch is off it answers 404 even if somehow deployed
+  assert.match(src, /LEDGER_ENABLED/);
+  if (!LEDGER_ENABLED) {
+    const res = { code: 0, body: null, headers: {}, set(k, v) { this.headers[k] = v; return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, send(b) { this.body = b; return this; } };
+    await fns.ledgerApi({ method: "GET", path: "/api/ledger/head", query: {} }, res);
+    assert.equal(res.code, 404);
+  }
 });
 
 await test("rules and indexes: the ledger collections are public read (reveals: get only, never list), write false, behind the default deny", async () => {
