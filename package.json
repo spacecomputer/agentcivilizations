@@ -19,6 +19,7 @@
     "fmt": "prettier --write .",
     "emulate": "firebase emulators:start",
     "seed": "node scripts/seed.mjs",
+    "ledger:preflight": "node scripts/ledger/preflight.mjs",
     "deploy": "npm run build && firebase deploy"
   },
   "devDependencies": {

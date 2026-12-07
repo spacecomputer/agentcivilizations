@@ -8,17 +8,35 @@
 //     "node scripts/ledger/dry-run.mjs"
 //
 // (the emulator needs Java 21 or newer). It reads FIRESTORE_EMULATOR_HOST, refuses
-// to run without it, and refuses any host that is not loopback. It never talks to
-// a real project. Scratch files go to private/dry-run/ (gitignored); they hold
-// fictional cleartext only and are not committed.
+// to run without it, and refuses any host that is not loopback or a project that is
+// not demo-. It never talks to a real project. Scratch files go to private/dry-run/
+// (gitignored); they hold fictional cleartext only and are not committed.
+//
+// Sections: 1 guards, 2 mint, 3 seal, 4 verifier, 5 withdrawal, 6 tamper, 7 replay,
+// 8 the day boundary, 9 the owner's release tools (release-gate, preview, rehearse,
+// approve, smoke, export --reveals-only) on fictional fixtures.
+//
+//   --live-ots   ALSO stamp the fictional day checkpoints with the REAL OpenTimestamps
+//                calendars (network; sends only a hash of fictional data) instead of the
+//                stub, and on success write private/gate/ots-live.json, which
+//                preflight.mjs --phase backend requires. Never on production data.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
 import { ulid } from "ulid";
-import { REPO } from "./lib.mjs";
+import { REPO, requireApproval } from "./lib.mjs";
 
+const LIVE_OTS = process.argv.slice(2).includes("--live-ots");
+for (const a of process.argv.slice(2)) {
+  if (a !== "--live-ots") {
+    console.error(`unknown argument: ${a} (the only option is --live-ots)`);
+    process.exit(64);
+  }
+}
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 if (!HOST || !/^(localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(HOST)) {
   console.error("refusing to run: FIRESTORE_EMULATOR_HOST must be a loopback emulator. Use `firebase emulators:exec` (see the header).");
@@ -85,7 +103,7 @@ function draftFromFixture(name, overrides = {}) {
   const reveals = f.reveals.map((r) => { delete body[r.fieldPath.slice(1)]; return { fieldPath: r.fieldPath, value: r.value }; });
   return { kind: f.kind, body: { ...body, ...overrides }, reveals, own: f.request.own, confirmNotPerson: f.request.confirmNotPerson };
 }
-const subj = (id, name, subjectKind) => ({ kind: "subject", id, body: { name, isNaturalPerson: false, subjectKind }, confirmNotVictim: true });
+const subj = (id, name, subjectKind) => ({ kind: "subject", id, body: { name, isNaturalPerson: false, subjectKind }, confirmSubject: name.toLowerCase() });
 const drafts = {
   charter: { ...draftFromFixture("charter"), id: ID.ch },
   mdl: subj(ID.mdl, "Fictional Model One", "model"),
@@ -166,8 +184,16 @@ const sealed = await backend.sealLedgerPending({ db, now: sealNow });
 check("sealLedgerPending sealed 2026-12-01 and 2026-12-02, oldest first", JSON.stringify(sealed) === JSON.stringify([D1, D2]), JSON.stringify(sealed));
 let stubCalls = 0;
 const stamp = async () => { stubCalls++; return new Uint8Array([0xde, 0xad, 0xbe, 0xef]); };
-for (const d of sealed) await ots.anchorDailyRoot(d, "ledgerCheckpoints", "headHash", { db, stamp });
-check("an OTS stamp (stub) is attached to each checkpoint, no network", stubCalls === 2 && (await db.collection("ledgerCheckpoints").doc(D1).get()).data().otsProof === "3q2+7w==");
+if (LIVE_OTS) {
+  console.log("    (--live-ots: stamping with the real OpenTimestamps calendars; only a hash of fictional data leaves this machine)");
+  for (const d of sealed) await ots.anchorDailyRoot(d, "ledgerCheckpoints", "headHash", { db });
+  const cp1 = (await db.collection("ledgerCheckpoints").doc(D1).get()).data();
+  const cp2 = (await db.collection("ledgerCheckpoints").doc(D2).get()).data();
+  check("a REAL OpenTimestamps stamp is attached to each fictional checkpoint", typeof cp1.otsProof === "string" && cp1.otsProof.length > 20 && typeof cp2.otsProof === "string" && cp2.otsProof !== "3q2+7w==");
+} else {
+  for (const d of sealed) await ots.anchorDailyRoot(d, "ledgerCheckpoints", "headHash", { db, stamp });
+  check("an OTS stamp (stub) is attached to each checkpoint, no network", stubCalls === 2 && (await db.collection("ledgerCheckpoints").doc(D1).get()).data().otsProof === "3q2+7w==");
+}
 check("today (2026-12-03) cannot be sealed", await backend.sealLedgerDay("2026-12-03", { db, now: sealNow }).then(() => false, () => true));
 
 // ============================================================ 4. verifier
@@ -308,6 +334,131 @@ r = await verify(["--ledger", join(rv, "ledger.json"), "--reveals", join(rv, "re
 check("final: ledger + reveals verify, withdrawn fields stay withdrawn, exit 0", r.code === 0 && /withdrawn/.test(r.out), r.out);
 r = await verify(["--ledger"]);
 check("final: --ledger over REST exit 0", r.code === 0, r.out);
+
+// ============================================================ 8. the day boundary
+step("8. The day boundary: the mint refuses the seal window, and a seal takes exactly one UTC day");
+const D5 = "2026-12-05", D6 = "2026-12-06";
+const boundary = (k, name) => {
+  writeFileSync(df(k), JSON.stringify(subj(`sj_${ulid()}`, name, "vendor"), null, 2));
+  return df(k);
+};
+const bMint = (k, now) => tool(MINT, ["--draft", k, "--policy", POLICY, "--now", now, ...T, "--write", ...PRIV]);
+const b1 = boundary("b1", "Boundary Lab Inc"), b2 = boundary("b2", "Boundary Lab Two Inc");
+r = await bMint(b1, `${D5}T23:54:59.999Z`);
+check("a record at 23:54:59.999 is minted (the last instant before the seal window)", r.code === 0 && /MINTED\s+subject/.test(r.out), r.out);
+const lastD5 = Number(/seq (\d+)/.exec(r.out)?.[1]);
+r = await bMint(b2, `${D5}T23:55:00.000Z`);
+check("a record at 23:55:00.000 is refused (inside the seal window)", r.code === 1 && /seal/i.test(r.out), r.out);
+r = await bMint(b2, `${D6}T00:19:59.999Z`);
+check("a record at 00:19:59.999 is refused (still inside the window)", r.code === 1 && /seal/i.test(r.out), r.out);
+r = await bMint(b2, `${D6}T00:20:00.000Z`);
+check("a record at 00:20:00.000 is minted (the window is over)", r.code === 0 && /MINTED\s+subject/.test(r.out), r.out);
+const firstD6 = Number(/seq (\d+)/.exec(r.out)?.[1]);
+check("the two records are consecutive in the chain across midnight", firstD6 === lastD5 + 1, `${lastD5} then ${firstD6}`);
+const sealedB = await backend.sealLedgerPending({ db, now: () => new Date(`${D6}T10:00:00.000Z`) });
+check("sealing at 10:00 on the 6th seals the 5th and not the 6th", sealedB.includes(D5) && !sealedB.includes(D6), JSON.stringify(sealedB));
+check("the 5th's checkpoint closes on the 23:54 record, not the 00:20 one", (await db.collection("ledgerCheckpoints").doc(D5).get()).data()?.seq === lastD5);
+r = await verify(["--ledger", "--checkpoint", D5]);
+check("--ledger --checkpoint 2026-12-05 exit 0", r.code === 0, r.out);
+r = await verify(["--ledger"]);
+check("--ledger still verifies with the newest record unsealed, exit 0", r.code === 0, r.out);
+
+// ============================================================ 9. the owner's release tools, on fictional fixtures
+step("9. release-gate, preview, rehearse, approve, smoke and export --reveals-only on fictional fixtures");
+const FX = join(REPO, "scripts/ledger/__fixtures__");
+const TOOLS = {
+  gate: join(REPO, "scripts/ledger/release-gate.mjs"), preview: join(REPO, "scripts/ledger/preview.mjs"), rehearse: join(REPO, "scripts/ledger/rehearse.mjs"),
+  approve: join(REPO, "scripts/ledger/approve.mjs"), smoke: join(REPO, "scripts/ledger/smoke.mjs"),
+};
+const OK = join(FX, "rehearse/ok");
+const PV = join(SCRATCH, "preview");
+const PVENV = { GCLOUD_PROJECT: "demo-ledger-preview" };
+const porcelain = () => execFileSync("git", ["status", "--porcelain"], { cwd: REPO, encoding: "utf8" });
+
+r = await exec(TOOLS.gate, ["--drafts", OK, "--release", "0", "--policy", POLICY]);
+check("release-gate passes the fictional Release 0 set", r.code === 0 && /RELEASE 0 GATE PASSED/.test(r.out), r.out);
+r = await exec(TOOLS.gate, ["--drafts", join(FX, "release-0-bad"), "--release", "0", "--policy", POLICY]);
+check("release-gate refuses a named victim", r.code === 1 && /a named victim/.test(r.out), r.out);
+check("release-gate refuses a person-like reveal", /holds a person-like name/.test(r.out) && /Casey Ravenscroft/.test(r.out), r.out);
+check("release-gate refuses a person-like subject name", /looks like a natural person/.test(r.out), r.out);
+check("release-gate refuses a quote over 25 words", /the quote is 30 words/.test(r.out), r.out);
+check("release-gate refuses a third-party dataset value", /no third-party dataset/.test(r.out), r.out);
+r = await exec(TOOLS.gate, ["--drafts", OK]);
+check("release-gate does nothing without --release 0 or a release-0 directory", r.code === 0 && /nothing to check/.test(r.out), r.out);
+
+const before = porcelain();
+r = await exec(TOOLS.preview, ["--drafts", OK, "--policy", POLICY, "--seal", "--release", "0", "--out", PV], PVENV);
+check("preview on the fictional fixture ends with both verifier exit codes 0", r.code === 0 && /verify --ledger\s+exit 0/.test(r.out) && /verify --ledger --reveals exit 0/.test(r.out) && /PREVIEW OK/.test(r.out), r.out);
+const cards = existsSync(join(PV, "cards.md")) ? readFileSync(join(PV, "cards.md"), "utf8") : "";
+check("cards.md has IN THE CHAIN and REVEALED blocks, composed sentences and PASS marks", /IN THE CHAIN \(public, permanent\)/.test(cards) && /REVEALED \(fetched live, withdrawable\)/.test(cards) && /stated on 2026-08-01 that Fictional Model One/.test(cards) && /\[PASS\]/.test(cards) && !/\[FAIL/.test(cards));
+check("git status --porcelain is unchanged after a preview run", porcelain() === before);
+r = await exec(TOOLS.preview, ["--drafts", join(FX, "preview/banned"), "--policy", POLICY, "--out", join(SCRATCH, "preview-banned")], PVENV);
+check("preview exits 1 when 'hacked by Claude' is in a reveal", r.code === 1 && /banned wording/.test(r.out) && /PREVIEW FAILED/.test(r.out), r.out);
+r = await exec(TOOLS.preview, ["--drafts", OK, "--policy", POLICY, "--out", join(SCRATCH, "pv-bad")], { GCLOUD_PROJECT: "agent-civilizations" });
+check("preview refuses a project id that is not demo-", r.code === 64 && /demo-/.test(r.out), r.out);
+r = await exec(TOOLS.preview, ["--drafts", OK, "--policy", POLICY, "--out", join(REPO, "docs", "preview-out")], PVENV);
+check("preview refuses an output directory outside private/", r.code === 64 && /private/.test(r.out) && !existsSync(join(REPO, "docs", "preview-out")), r.out);
+r = await exec(TOOLS.preview, ["--drafts", OK, "--policy", POLICY, "--out", join(SCRATCH, "pv-bad")], { FIRESTORE_EMULATOR_HOST: "example.com:8080", GCLOUD_PROJECT: "demo-x" });
+check("preview refuses a non-loopback emulator host", r.code === 64 && /loopback/.test(r.out), r.out);
+r = await exec(TOOLS.preview, ["--drafts", join(FX, "release-0-bad"), "--release", "0", "--policy", POLICY, "--out", join(SCRATCH, "pv-r0")], PVENV);
+check("preview applies the Release 0 scope and exits 1 on a named victim", r.code === 1 && /out of Release 0 scope/.test(r.out), r.out);
+
+r = await exec(TOOLS.rehearse, ["--drafts", OK, "--policy", POLICY, "--out", join(SCRATCH, "rehearse")], { GCLOUD_PROJECT: "demo-ledger-rehearse" });
+check("rehearse on committed fictional drafts passes across 3 fake days", r.code === 0 && /REHEARSAL PASSED/.test(r.out), r.out);
+r = await exec(TOOLS.rehearse, ["--drafts", join(FX, "rehearse/bad-order"), "--policy", POLICY, "--out", join(SCRATCH, "rehearse-bad")], { GCLOUD_PROJECT: "demo-ledger-rehearse" });
+check("rehearse: a claim before its hack fails with a 'reference' refusal naming the file", r.code === 1 && /\[reference\]/.test(r.out) && /20-claim\.json/.test(r.out), r.out);
+r = await exec(TOOLS.rehearse, ["--drafts", OK, "--policy", POLICY, "--out", join(SCRATCH, "rehearse-x")], { GCLOUD_PROJECT: "agent-civilizations" });
+check("rehearse refuses a project id that is not demo-", r.code === 64, r.out);
+r = await exec(TOOLS.rehearse, ["--drafts", OK, "--policy", POLICY, "--out", join(SCRATCH, "rehearse-x")], { FIRESTORE_EMULATOR_HOST: "example.com:8080", GCLOUD_PROJECT: "demo-x" });
+check("rehearse refuses a non-loopback emulator host", r.code === 64 && /loopback/.test(r.out), r.out);
+r = await exec(TOOLS.rehearse, ["--drafts", OK, "--out", join(REPO, "docs", "rehearse-out")], { GCLOUD_PROJECT: "demo-ledger-rehearse" });
+check("rehearse refuses an output directory outside private/", r.code === 64 && !existsSync(join(REPO, "docs", "rehearse-out")), r.out);
+
+// approve: the preview above is the manifest. The claim draft is the one with a quote.
+const claimDraft = join(OK, "30-claim.json");
+const claimSha = createHash("sha256").update(readFileSync(claimDraft)).digest("hex");
+const answersFile = join(SCRATCH, "answers.json");
+writeFileSync(answersFile, JSON.stringify({ 3: "fictional post, 3rd paragraph", 4: "byline: 2026-08-01", 5: "the post's own byline", 6: "no hedges beyond the post's", 10: "no person named", 13: "re-read, matches", confirm: claimSha.slice(0, 8) }));
+const APR = join(SCRATCH, "approvals-priv");
+const approveArgs = (extra) => [claimDraft, "--preview-dir", PV, "--private-dir", APR, "--policy", POLICY, "--answers", answersFile, ...extra];
+const MAP = join(FX, "primaries");
+r = await exec(TOOLS.approve, approveArgs(["--saved-map", join(MAP, "saved-map.json")]));
+check("approve passes a claim whose quote is verbatim in the saved primary (tags, curly quotes and &nbsp; normalised)", r.code === 0 && /APPROVED/.test(r.out), r.out);
+const approval = JSON.parse(readFileSync(join(APR, "approvals", `${claimSha}.json`), "utf8"));
+check("the approval holds the draft hash, the preview time, 1 primary with a hash and 13 answers", approval.draftSha256 === claimSha && approval.primaries.length === 1 && approval.primaries.every((p) => /^[0-9a-f]{64}$/.test(p.savedSha256) && existsSync(p.savedFile)) && Object.keys(approval.answers).length === 13 && approval.previewedAt);
+check("requireApproval accepts exactly those draft bytes", (() => { try { requireApproval(readFileSync(claimDraft), { privateDir: APR }); return true; } catch { return false; } })());
+check("requireApproval refuses the same draft after a one-byte edit", (() => { try { requireApproval(Buffer.concat([readFileSync(claimDraft), Buffer.from(" ")]), { privateDir: APR }); return false; } catch (e) { return /not-approved/.test(e.message); } })());
+rmSync(join(APR, "approvals"), { recursive: true, force: true });
+r = await exec(TOOLS.approve, approveArgs(["--saved-map", join(MAP, "saved-map-wrong-quote.json")]));
+check("approve refuses a quote that is not a substring of the saved primary", r.code === 1 && /does not appear verbatim/.test(r.out) && !existsSync(join(APR, "approvals", `${claimSha}.json`)), r.out);
+r = await exec(TOOLS.approve, approveArgs(["--saved-map", join(MAP, "saved-map-missing.json")]));
+check("approve refuses a missing saved primary", r.code === 1 && /could not read/.test(r.out), r.out);
+const edited = join(SCRATCH, "30-claim-edited.json");
+writeFileSync(edited, readFileSync(claimDraft, "utf8").replace('"claim"', '"claim" '));
+r = await exec(TOOLS.approve, [edited, "--preview-dir", PV, "--private-dir", APR, "--policy", POLICY, "--answers", answersFile, "--saved-map", join(MAP, "saved-map.json")]);
+check("approve refuses a draft that is not in the preview manifest", r.code === 1 && /not in the latest preview manifest/.test(r.out), r.out);
+writeFileSync(answersFile, JSON.stringify({ 3: "x page", 4: "xxx", 5: "xxx", 6: "xxx", 10: "xxx", 13: "xxx", confirm: "00000000" }));
+r = await exec(TOOLS.approve, approveArgs(["--saved-map", join(MAP, "saved-map.json")]));
+check("approve refuses when the typed hash prefix is wrong", r.code === 1 && /did not match/.test(r.out) && !existsSync(join(APR, "approvals", `${claimSha}.json`)), r.out);
+writeFileSync(answersFile, JSON.stringify({ 3: "x page", confirm: claimSha.slice(0, 8) }));
+r = await exec(TOOLS.approve, approveArgs(["--saved-map", join(MAP, "saved-map.json")]));
+check("approve refuses while a checklist item is unanswered", r.code === 1 && /item 4 was not confirmed/.test(r.out), r.out);
+
+// smoke, against this run's emulator (rules loaded), and the export that check-out needs
+const BASE = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)/documents`;
+r = await exec(TOOLS.smoke, ["--base", BASE, "--nonempty"]);
+check("smoke: every route and query the web client uses answers, and a reveals LIST is refused (403)", r.code === 0 && /SMOKE PASSED/.test(r.out) && /LIST ledgerReveals is 403/.test(r.out), r.out);
+r = await exec(TOOLS.smoke, ["--base", "https://example.com/v1/projects/x/databases/(default)/documents"]);
+check("smoke refuses a base that is neither production Firestore nor a loopback emulator", r.code === 64, r.out);
+r = await tool(EXPORT, ["--out", join(SCRATCH, "export-r"), "--reveals-only", ...T]);
+check("export --reveals-only writes reveals.json and no ledger.json", r.code === 0 && existsSync(join(SCRATCH, "export-r/reveals.json")) && !existsSync(join(SCRATCH, "export-r/ledger.json")), r.out);
+check("...and the reveals it wrote are the ones in Firestore", JSON.parse(readFileSync(join(SCRATCH, "export-r/reveals.json"), "utf8")).length === (await count("ledgerReveals")));
+
+if (LIVE_OTS && failures === 0) {
+  mkdirSync(join(REPO, "private", "gate"), { recursive: true });
+  writeFileSync(join(REPO, "private", "gate", "ots-live.json"), JSON.stringify({ at: new Date().toISOString(), head: execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim(), ok: true, data: "fictional" }, null, 2));
+  console.log("\nwrote private/gate/ots-live.json");
+}
 
 console.log(`\n${failures === 0 ? "DRY RUN PASSED" : `DRY RUN FAILED (${failures} check(s))`}`);
 process.exit(failures === 0 ? 0 : 1);

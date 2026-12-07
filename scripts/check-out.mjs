@@ -24,6 +24,9 @@
 //    unauthenticated read cannot list, so in practice the file is required
 //    whenever hacksPublic is true. The preview fixture's values, which must
 //    never reach a production build, are always searched for too;
+//  - while hacksPublic is true but hacksListed is false (the unlisted soak), no
+//    HTML page outside /hacks* may link to /hacks, so nothing on the site
+//    points at the pages; hacksListed true is the only way a link may exist;
 //  - no image, icon, font or SVG may sit under a hacks* path;
 //  - a stray AC_HACKS_PUBLIC or AC_HACKS_FIXTURE in the shell (which would turn
 //    the pages on, or ship the fixture) fails the check unless the owner
@@ -39,7 +42,7 @@ import { collectStrings, findHacksAssets, findHacksTraces, masked, scanForValues
 
 const OUT = process.env.AC_OUT_DIR ?? "apps/web/out";
 const SKIP_LIVE = process.env.AC_SKIP_LIVE === "1";
-const { hacksPublic } = createRequire(import.meta.url)("../apps/web/config/launch.js");
+const { hacksPublic, hacksListed } = createRequire(import.meta.url)("../apps/web/config/launch.js");
 const FIRESTORE = "https://firestore.googleapis.com/v1/projects/agent-civilizations/databases/(default)/documents";
 const MIN_SHARE = 0.8;
 const FIGURES = "https://agentcivilizations.org/api/figures.json";
@@ -63,9 +66,9 @@ const fail = (msg) => {
 // ---- the hack ledger ------------------------------------------------------
 
 const envOn = (v) => v === "1" || v === "true";
-if ((envOn(process.env.AC_HACKS_PUBLIC) || envOn(process.env.AC_HACKS_FIXTURE)) && !process.argv.includes("--allow-public-build")) {
+if ((envOn(process.env.AC_HACKS_PUBLIC) || envOn(process.env.AC_HACKS_LISTED) || envOn(process.env.AC_HACKS_FIXTURE)) && !process.argv.includes("--allow-public-build")) {
   fail(
-    "AC_HACKS_PUBLIC or AC_HACKS_FIXTURE is set in the environment. That turns the hack pages on or ships the preview fixture. Unset it, or pass --allow-public-build if this is a deliberate local proof build (never for a deploy).",
+    "AC_HACKS_PUBLIC, AC_HACKS_LISTED or AC_HACKS_FIXTURE is set in the environment. That turns the hack pages on, lists them, or ships the preview fixture. Unset it, or pass --allow-public-build if this is a deliberate local proof build (never for a deploy).",
   );
 }
 
@@ -76,6 +79,31 @@ if (!hacksPublic) {
       `hacksPublic is false but the build has hack-ledger pages or links:\n${traces
         .slice(0, 10)
         .map((t) => `  ${t.file} (${t.why})`)
+        .join("\n")}`,
+    );
+  }
+}
+
+/** HTML outside the hacks routes that links to /hacks (either quote, or unquoted). */
+function findLinksToHacks(dir, rel = "") {
+  const found = [];
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) found.push(...findLinksToHacks(dir, r));
+    else if (e.name.endsWith(".html") && !/(^|\/)hacks([./]|$)/.test(r)) {
+      if (/href\s*=\s*["']?\/hacks(?![A-Za-z0-9_-])/i.test(readFileSync(join(dir, r), "utf8"))) found.push(r);
+    }
+  }
+  return found;
+}
+
+if (hacksPublic && !hacksListed) {
+  const links = findLinksToHacks(OUT);
+  if (links.length > 0) {
+    fail(
+      `hacksPublic is true but hacksListed is false, and pages outside /hacks link to it (the pages are meant to be reachable by address only):\n${links
+        .slice(0, 10)
+        .map((f) => `  ${f}`)
         .join("\n")}`,
     );
   }

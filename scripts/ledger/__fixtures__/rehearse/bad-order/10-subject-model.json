@@ -1,0 +1,10 @@
+{
+  "kind": "subject",
+  "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ11",
+  "body": {
+    "name": "Fictional Model One",
+    "isNaturalPerson": false,
+    "subjectKind": "model"
+  },
+  "confirmSubject": "fictional model one"
+}

@@ -32,6 +32,15 @@
 
 import { getFirestore } from "firebase-admin/firestore";
 import { NOT_RETURNED, UNANSWERED } from "./classify.js";
+import {
+  evaluateLedgerHealth,
+  readLedgerHealthInput,
+  backupFreshness,
+  unreadableLedger,
+  type BackupFreshness,
+  type LedgerHealth,
+} from "./ledgerHealth.js";
+import { LEDGER_ENABLED } from "./ledger.js";
 
 export const SCAN_EVERY_MINUTES = 30;
 export const SCAN_STALE_MINUTES = 90;
@@ -80,6 +89,12 @@ export interface Health {
   /** Batches judged by a paid route in the window, and their share. */
   paidBatchesInWindow: number;
   paidShareInWindow: number | null;
+  /** The hack ledger: seal, stamp and head state. See ledgerHealth.ts. */
+  ledger: LedgerHealth;
+  /** Backup freshness. Stale (an error) once the ledger holds records. */
+  backup: BackupFreshness;
+  /** Open error-level alerts ("ledger:seal-overdue", "backup:stale"). Any one makes the route 503. */
+  alerts: string[];
   thresholds: {
     scanEveryMinutes: number;
     scansStalledAfterMinutes: number;
@@ -130,8 +145,15 @@ export function unclassifiedInWindow(
   return { considered, unclassified: Math.min(unclassified, considered) };
 }
 
-export async function buildHealth(nowIso?: string): Promise<Health> {
-  const db = getFirestore();
+export interface BuildHealthOptions {
+  db?: FirebaseFirestore.Firestore;
+  /** Defaults to LEDGER_ENABLED; a parameter so a test can turn it on. */
+  ledgerEnabled?: boolean;
+}
+
+export async function buildHealth(nowIso?: string, opts: BuildHealthOptions = {}): Promise<Health> {
+  const db = opts.db ?? getFirestore();
+  const ledgerEnabled = opts.ledgerEnabled ?? LEDGER_ENABLED;
   const now = nowIso ? Date.parse(nowIso) : Date.now();
   const checkedAt = new Date(now).toISOString();
 
@@ -225,6 +247,22 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     }. A window with no new entries is normal; a window with no answering model is not.`;
   }
 
+  let ledger: LedgerHealth;
+  if (!ledgerEnabled) {
+    ledger = unreadableLedger(false, null);
+  } else {
+    try {
+      ledger = evaluateLedgerHealth(await readLedgerHealthInput(db, true), now);
+    } catch (e) {
+      ledger = unreadableLedger(true, e);
+    }
+  }
+  const backup = backupFreshness(lastBackupAt, now, ledger.records);
+  const alerts = [
+    ...ledger.alerts.filter((a) => a.severity === "error").map((a) => `ledger:${a.code}`),
+    ...(backup.stale ? ["backup:stale"] : []),
+  ];
+
   return {
     status,
     checkedAt,
@@ -248,6 +286,9 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     itemsLostInWindow,
     paidBatchesInWindow,
     paidShareInWindow: batchesInWindow ? Math.round((paidBatchesInWindow / batchesInWindow) * 100) / 100 : null,
+    ledger,
+    backup,
+    alerts,
     thresholds: {
       scanEveryMinutes: SCAN_EVERY_MINUTES,
       scansStalledAfterMinutes: SCAN_STALE_MINUTES,
@@ -255,4 +296,36 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
       degradedAboveFraction: DEGRADED_ABOVE_FRACTION,
     },
   };
+}
+
+/**
+ * The HTTP status for the health route. The pipeline decides as before;
+ * any open error alert turns a healthy pipeline into a 503 as well, because a
+ * monitor that only reads status codes must still hear about the ledger.
+ * Warnings alone stay 200.
+ */
+export function healthHttpStatus(h: Pick<Health, "status" | "alerts">): number {
+  const pipelineOk = h.status === "running" || h.status === "opening";
+  return pipelineOk && h.alerts.length === 0 ? 200 : 503;
+}
+
+/**
+ * What the watchdog says. The pipeline line is unchanged; each error alert
+ * is its own ERROR line with a fixed marker a log-based alert can match.
+ */
+export function reportHealth(
+  h: Health,
+  log: { log: (...a: unknown[]) => void; error: (...a: unknown[]) => void } = console,
+): void {
+  if (h.status === "running" || h.status === "opening") {
+    log.log("register healthy", JSON.stringify(h));
+  } else {
+    log.error(`REGISTER UNHEALTHY ${h.status}: ${h.note}`, JSON.stringify(h));
+  }
+  for (const a of h.ledger.alerts) {
+    if (a.severity === "error") log.error(`LEDGER UNHEALTHY ${a.code}: ${a.detail}`, JSON.stringify(h.ledger));
+  }
+  if (h.backup.stale) {
+    log.error(`BACKUP STALE: last backup ${h.backup.lastBackupAt ?? "never"}`, JSON.stringify(h.backup));
+  }
 }

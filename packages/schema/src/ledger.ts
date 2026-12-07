@@ -174,7 +174,11 @@ export const ClaimBody = z
 
 /**
  * At most 60 characters, plain, no handles or addresses, no trailing or
- * doubled space.
+ * doubled space. FROZEN: '/' and ':' are not allowed, so a URL or a
+ * `https://t.me/x` handle can never be a subject name ("AI/ML Toolkit" is
+ * written "AI-ML Toolkit"). The verifier does not keep a hand copy: its
+ * generated table (packages/verify/src/ledgerTable.ts) carries this exact
+ * regex source and a test fails if the two differ.
  *
  * A SUBJECT NAME IS IRREVOCABLE. It is the one clear-text field in the
  * ledger: it sits in the hash, so it can never be withdrawn, erased or
@@ -183,19 +187,41 @@ export const ClaimBody = z
  * and not any party that has not chosen to be named, and has counsel's
  * sign-off for anything that is not a well-known model, vendor or agency.
  */
-export const SUBJECT_NAME_RE = /^(?!.* {2})[\p{L}\p{N}](?:[\p{L}\p{N} ._+\-/()':]{0,58}[\p{L}\p{N}._+\-/()':])?$/u;
+export const SUBJECT_NAME_RE = /^(?!.* {2})[\p{L}\p{N}](?:[\p{L}\p{N} ._+\-()']{0,58}[\p{L}\p{N}._+\-()'])?$/u;
 
 /**
  * The form two subject names are compared in, so look-alikes collide:
- * NFKC, whitespace collapsed and trimmed, case folded.
+ * NFKC, whitespace collapsed and trimmed, case folded. This is also the
+ * form the owner types to confirm a name (`confirmSubject`).
  */
 export function foldSubjectName(name: string): string {
   return name.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
 }
+
+/** foldSubjectName, plus diacritics stripped. */
+export function foldForMatch(name: string): string {
+  return foldSubjectName(name).normalize("NFD").replace(/\p{M}+/gu, "").normalize("NFC");
+}
+
+/**
+ * The looser form the duplicate check uses: foldForMatch with everything
+ * that is not a letter or a digit removed, so "Claude-Code", "claude code"
+ * and "ClaudeCode" collide.
+ */
+export function subjectSkeleton(name: string): string {
+  return foldForMatch(name).replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/** A homoglyph name: one token that mixes Latin letters with Cyrillic or Greek. */
+export function hasMixedScriptToken(name: string): boolean {
+  return name.split(/\s+/u).some((t) => /\p{Script=Latin}/u.test(t) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(t));
+}
+
 export const SubjectName = z
   .string()
   .regex(SUBJECT_NAME_RE)
-  .refine((s) => s === s.normalize("NFC"), "name must be NFC");
+  .refine((s) => s === s.normalize("NFC"), "name must be NFC")
+  .refine((s) => !hasMixedScriptToken(s), "a name token may not mix Latin with Cyrillic or Greek");
 
 export const SubjectBody = z
   .object({
@@ -218,14 +244,37 @@ export const DisputeBody = z
   .strict()
   .superRefine(chainShape);
 
+/** Reasons that replace a record: they must say with what (`supersededBy`). */
+export const SUPERSEDING_REASONS: readonly string[] = ["duplicate", "provenance-error"];
+
 export const RetractionBody = z
   .object({
     ...envelope("retraction"),
     retracts: z.array(AnyLedgerId).min(1).max(10).refine(unique, "retracts repeat"),
     reason: LedgerRetractionReason,
+    /**
+     * The record that replaces the retracted one: an earlier record of the
+     * same kind as the target. Mint the replacement first, then retract
+     * the old record naming it. Required for duplicate and
+     * provenance-error; only valid with exactly one target.
+     */
+    supersededBy: AnyLedgerId.optional(),
   })
   .strict()
-  .superRefine(chainShape);
+  .superRefine((r, ctx) => {
+    chainShape(r, ctx);
+    if (SUPERSEDING_REASONS.includes(r.reason) && r.supersededBy === undefined) {
+      ctx.addIssue({ code: "custom", path: ["supersededBy"], message: `reason ${r.reason} requires supersededBy` });
+    }
+    if (r.supersededBy !== undefined) {
+      if (r.retracts.length !== 1) {
+        ctx.addIssue({ code: "custom", path: ["supersededBy"], message: "supersededBy needs exactly one target in retracts" });
+      }
+      if (r.retracts.includes(r.supersededBy)) {
+        ctx.addIssue({ code: "custom", path: ["supersededBy"], message: "a record cannot supersede itself" });
+      }
+    }
+  });
 
 /** Fields that can hold a commitment whose cleartext can be withdrawn. */
 export const COMMITMENT_FIELDS: Record<LedgerKind, readonly string[]> = {

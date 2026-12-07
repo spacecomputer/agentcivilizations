@@ -222,12 +222,25 @@ function failureLines(failures: LedgerFailure[], max = 10): string {
 
 async function runLedger(args: Record<string, string>, emit: (obj: unknown, human: string) => void): Promise<number> {
   const bundle = await loadLedger(args.ledger ?? "firestore");
+  const recordId = args.record ?? args.claim ?? args.hack;
   if (!bundle.records.length) {
+    // A ledger nobody has minted into yet is empty, not broken: exit 0. A
+    // head or checkpoint with no records behind it IS broken, and a
+    // question about one record or checkpoint has no answer.
+    const bare = !bundle.head && !bundle.checkpoints.length && args.checkpoint === undefined && recordId === undefined && args.reveals === undefined;
+    if (bare) {
+      emit({ ledger: { ok: true, empty: true, total: 0, verified: 0, failures: [], warnings: [], summary: [], limits: [] } }, "ledger empty");
+      return 0;
+    }
+    if (bundle.head || bundle.checkpoints.length) {
+      const result = await verifyLedger([], { checkpoints: bundle.checkpoints, head: bundle.head, now: new Date() });
+      emit({ ledger: result }, `BROKEN    the ledger has no records but a head or checkpoint exists\n${failureLines(result.failures)}`);
+      return 2;
+    }
     console.error("The ledger has no records.");
     return 1;
   }
   const now = new Date();
-  const recordId = args.record ?? args.claim ?? args.hack;
   const focused = (args.checkpoint !== undefined || recordId !== undefined) && args.reveals === undefined;
   let code = 0;
   const human: string[] = [];
@@ -244,6 +257,7 @@ async function runLedger(args: Record<string, string>, emit: (obj: unknown, huma
       human.push(`BROKEN    the ledger fails ${result.failures.length} ${result.failures.length === 1 ? "check" : "checks"}; ${result.verified} of ${result.total} records have none.\n${failureLines(result.failures)}`);
       code = 2;
     }
+    for (const x of result.summary) human.push(`          ${x}`);
     for (const w of result.warnings) human.push(`WARNING   ${w}`);
     for (const l of result.limits) human.push(`NOTE      ${l}`);
   }

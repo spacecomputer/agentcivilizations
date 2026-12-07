@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import {
   checkReveals,
   computeLedgerHash,
+  effectiveRetractions,
+  effectiveRetractionsSummary,
   computeMerkleRoot,
   hashPreimage,
   ledgerCommitments,
@@ -18,7 +20,7 @@ import {
   verifyLedger,
   verifyLedgerInclusion,
 } from "../dist/index.js";
-import { buildFixture, clone, reseal } from "./__fixtures__/ledgerFixture.mjs";
+import { buildFixture, clone, reseal, ulid } from "./__fixtures__/ledgerFixture.mjs";
 
 const fx = await buildFixture();
 const run = (records, extra = {}) =>
@@ -433,6 +435,203 @@ const codes = (r) => r.failures.map((f) => f.code);
   await assert.rejects(computeLedgerHash({ schema: "ledger-v1", x: root }), /nests deeper/);
   const bundleRes = await checkReveals(recs, []);
   assert.ok(Array.isArray(bundleRes.items), "reveal checking survives a deep record too");
+}
+
+// ---- instants: exactly three fractional digits, so string order is time order ----
+{
+  const tail = async (recordedAt) => {
+    const recs = clone(fx.records).slice(0, 8);
+    recs[7].recordedAt = recordedAt;
+    await reseal(recs[7]);
+    return verifyLedger(recs, { now: fx.now });
+  };
+  assert.equal((await tail("2026-12-03T10:00:00.000Z")).ok, true);
+  for (const bad of ["2026-12-03T10:00:00Z", "2026-12-03T10:00:00.5Z", "2026-12-03T10:00:00.50Z"]) {
+    assert.ok(codes(await tail(bad)).includes("recordedAt"), bad);
+  }
+  // The same rule at the field table: a non-canonical instant is not a valid instant anywhere.
+  const withHack = async (edit) => {
+    const recs = clone(fx.records);
+    edit(recs[0]);
+    return verifyLedger(recs.slice(0, 1), { now: fx.now });
+  };
+  assert.ok((await withHack((r) => (r.recordedAt = "2026-12-01T10:00:00Z"))).failures.length > 0);
+}
+
+// ---- subject names: no URL, handle or mixed-script token ----
+{
+  const withName = async (name) => {
+    const recs = clone(fx.records);
+    recs[1].name = name;
+    await reseal(recs[1]);
+    for (let i = 2; i < recs.length; i++) {
+      recs[i].prevHash = recs[i - 1].contentHash;
+      await reseal(recs[i]);
+    }
+    return verifyLedger(recs, { now: fx.now });
+  };
+  assert.equal((await withName("Example Lab")).ok, true);
+  for (const good of ["Node.js", "C++", "GPT-4o", "Claude 3.5 Sonnet"]) assert.equal((await withName(good)).ok, true, good);
+  for (const bad of ["https://t.me/x", "a/b", "x: y", "trail ", "dou  ble", "Cl\u0430ude"]) {
+    assert.ok(!(await withName(bad)).ok, JSON.stringify(bad));
+  }
+}
+
+// ---- retractions: supersededBy ----
+const BASE = fx.records.length; // 9
+const T0 = Date.parse("2026-12-03T11:00:00.000Z");
+// Append bodies to the fixture chain (fictional, unsealed tail).
+async function extend(bodies, base = fx.records) {
+  const recs = clone(base);
+  for (const b of bodies) {
+    const prev = recs[recs.length - 1];
+    const rec = {
+      schema: "ledger-v1",
+      provenance: [],
+      refs: [],
+      ...b,
+      recordedAt: new Date(T0 + recs.length * 1000).toISOString(),
+      seq: prev.seq + 1,
+      prevHash: prev.contentHash,
+    };
+    await reseal(rec);
+    recs.push(rec);
+  }
+  return recs;
+}
+const verifyTail = (recs) => verifyLedger(recs, { now: fx.now });
+const rtId = (n) => `rt_${ulid(50 + n)}`;
+const clId = (n) => `cl_${ulid(60 + n)}`;
+const hkId = (n) => `hk_${ulid(70 + n)}`;
+// A second claim on the same hack, so a claim can be superseded by an earlier claim.
+const claim2 = (n, extra = {}) => {
+  const c = clone(fx.records.find((r) => r.id === fx.ids.cl));
+  for (const k of ["schema", "provenance", "refs", "recordedAt", "seq", "prevHash", "contentHash"]) delete c[k];
+  return { ...c, id: clId(n), ...extra };
+};
+{
+  const recs = await extend([claim2(1)]);
+  const ok = async (rt) => (await verifyTail(await extend([rt], recs)));
+  const good = await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate", supersededBy: clId(1) });
+  assert.equal(good.ok, true, JSON.stringify(good.failures));
+  assert.equal((await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "takedown" })).ok, true, "takedown needs no replacement");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate" })).ok, "duplicate without supersededBy");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "provenance-error" })).ok, "provenance-error without supersededBy");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl, fx.ids.dp], reason: "duplicate", supersededBy: clId(1) })).ok, "two targets");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate", supersededBy: fx.ids.cl })).ok, "supersededBy equal to the target");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate", supersededBy: clId(9) })).ok, "not an earlier record");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate", supersededBy: fx.ids.hk })).ok, "a different kind from the target");
+  assert.ok(!(await ok({ id: rtId(1), kind: "retraction", retracts: [fx.ids.cl], reason: "duplicate", supersededBy: 5 })).ok, "not an id");
+}
+
+// ---- retractions: the effective set ----
+{
+  const E = (recs) => effectiveRetractions(recs);
+  // The fixture: one direct retraction (of the dispute), nothing else.
+  const base = E(fx.records);
+  assert.deepEqual([...base.byId.keys()], [fx.ids.dp]);
+  assert.equal(base.byId.get(fx.ids.dp).via, "direct");
+  assert.equal(base.byId.get(fx.ids.dp).retractionId, fx.ids.rt);
+  assert.equal(base.byId.get(fx.ids.dp).reason, "misclassified");
+  assert.deepEqual(base.ignored, []);
+  assert.equal(effectiveRetractionsSummary(base), "effective retractions: 1 direct, 0 by cascade, 0 ignored");
+  assert.equal((await verifyTail(fx.records)).summary[0], "effective retractions: 1 direct, 0 by cascade, 0 ignored");
+
+  // Double retraction: the first wins, the second is ignored with a warning, not a failure.
+  const dbl = await extend([{ id: rtId(1), kind: "retraction", retracts: [fx.ids.dp], reason: "hoax" }]);
+  const dres = E(dbl);
+  assert.equal(dres.byId.get(fx.ids.dp).reason, "misclassified", "first retraction wins");
+  assert.equal(dres.byId.get(fx.ids.dp).retractionId, fx.ids.rt);
+  assert.deepEqual(dres.ignored, [{ retractionId: rtId(1), id: fx.ids.dp, why: "already-retracted" }]);
+  const dv = await verifyTail(dbl);
+  assert.equal(dv.ok, true, "a double retraction does not fail the chain");
+  assert.ok(dv.warnings.some((w) => w.includes(rtId(1)) && /already retracted/.test(w)));
+  assert.equal(dv.summary[0], "effective retractions: 1 direct, 0 by cascade, 1 ignored");
+
+  // A retraction of a retraction, and of a withdrawal: ignored with a warning.
+  const meta = await extend([
+    { id: rtId(2), kind: "retraction", retracts: [fx.ids.rt], reason: "hoax" },
+    { id: rtId(3), kind: "retraction", retracts: [fx.ids.wd], reason: "hoax" },
+  ]);
+  const mres = E(meta);
+  assert.deepEqual(mres.ignored.map((i) => [i.id, i.why]), [[fx.ids.rt, "target-is-retraction"], [fx.ids.wd, "target-is-withdrawal"]]);
+  assert.equal(mres.byId.has(fx.ids.rt), false);
+  assert.equal(mres.byId.has(fx.ids.wd), false);
+  const mv = await verifyTail(meta);
+  assert.equal(mv.ok, true);
+  assert.equal(mv.warnings.filter((w) => /ignored/.test(w)).length, 2);
+
+  // The charter is a hard failure, and is never in the effective set.
+  const ch = await extend([{ id: rtId(4), kind: "retraction", retracts: [fx.ids.ch], reason: "hoax" }]);
+  assert.ok(!(await verifyTail(ch)).ok, "retracting the charter fails verification");
+  assert.equal(E(ch).byId.has(fx.ids.ch), false);
+  assert.equal(E(ch).ignored[0].why, "target-is-charter");
+  // An unknown or later id is a failure and ignored.
+  const unk = await extend([{ id: rtId(5), kind: "retraction", retracts: [clId(8)], reason: "hoax" }]);
+  assert.ok(!(await verifyTail(unk)).ok);
+  assert.equal(E(unk).ignored[0].why, "unknown-target");
+
+  // Cascade through the hack: the claim and nothing else.
+  const viaHack = await extend([{ id: rtId(6), kind: "retraction", retracts: [fx.ids.hk], reason: "hoax" }]);
+  const hres = E(viaHack);
+  assert.deepEqual([...hres.byId.keys()].sort(), [fx.ids.cl, fx.ids.dp, fx.ids.hk].sort());
+  assert.equal(hres.byId.get(fx.ids.cl).via, "hack");
+  assert.equal(hres.byId.get(fx.ids.cl).rootId, fx.ids.hk);
+  assert.equal(hres.byId.get(fx.ids.cl).retractionId, rtId(6));
+  assert.equal(hres.byId.has(fx.ids.hk2), false, "a child hack (partOf) is not retracted");
+  assert.equal(hres.byId.has(fx.ids.sjLab), false);
+  assert.equal(effectiveRetractionsSummary(hres), "effective retractions: 2 direct, 1 by cascade, 0 ignored");
+  assert.equal((await verifyTail(viaHack)).ok, true);
+
+  // Cascade through a subject named by the claim (subject, claimant, deployer, evaluator).
+  for (const [label, subject] of [["subjectIds", fx.ids.sjModel], ["claimantId", fx.ids.sjLab]]) {
+    const r = E(await extend([{ id: rtId(7), kind: "retraction", retracts: [subject], reason: "takedown" }]));
+    assert.equal(r.byId.get(fx.ids.cl)?.via, "subject", label);
+    assert.equal(r.byId.get(fx.ids.cl).rootId, subject, label);
+  }
+  const agentSubject = (key) => async () => {
+    const recs = await extend([
+      { id: `sj_${ulid(80)}`, kind: "subject", name: "Example Deployer", isNaturalPerson: false, subjectKind: "vendor" },
+      claim2(2, { agentAction: { context: "test-escape", outcome: "completed", [key]: `sj_${ulid(80)}` } }),
+      { id: rtId(8), kind: "retraction", retracts: [`sj_${ulid(80)}`], reason: "takedown" },
+    ]);
+    const r = E(recs);
+    assert.equal(r.byId.get(clId(2))?.via, "subject", key);
+    assert.equal(r.byId.get(clId(2)).rootId, `sj_${ulid(80)}`);
+    assert.equal(r.byId.has(fx.ids.cl), false, "the other claim names other subjects");
+  };
+  await agentSubject("deployerId")();
+  await agentSubject("evaluatorId")();
+
+  // Cascade is by reference, not by time: a claim minted after its hack was retracted is still retracted.
+  const later = await extend([
+    { id: rtId(9), kind: "retraction", retracts: [fx.ids.hk], reason: "hoax" },
+    claim2(3),
+  ]);
+  assert.equal(E(later).byId.get(clId(3))?.via, "hack");
+
+  // A dispute on a retracted record is inert history: it is not in the effective set.
+  const disp = await extend([
+    { id: rtId(10), kind: "retraction", retracts: [fx.ids.cl], reason: "hoax" },
+    { id: `dp_${ulid(90)}`, kind: "dispute", targetId: fx.ids.cl, partyId: fx.ids.sjLab,
+      statementC: fx.records.find((r) => r.id === fx.ids.dp).statementC, sourcesC: fx.records.find((r) => r.id === fx.ids.dp).sourcesC },
+  ]);
+  assert.equal(E(disp).byId.has(`dp_${ulid(90)}`), false);
+  assert.equal((await verifyTail(disp)).ok, true, "a dispute of a retracted claim is allowed");
+
+  // The function is pure and order-independent, and survives hostile input.
+  assert.deepEqual([...E([...viaHack].reverse()).byId.keys()].sort(), [...hres.byId.keys()].sort());
+  for (const junk of [[], [null], [{}], [{ id: "x", seq: 0, kind: "retraction", retracts: "nope" }], [{ id: "x", seq: 0, kind: "claim", subjectIds: 5, agentAction: 3 }]]) {
+    assert.doesNotThrow(() => E(junk));
+  }
+}
+
+// ---- a retraction with a two-id `retracts` verifies ----
+{
+  const recs = await extend([{ id: rtId(11), kind: "retraction", retracts: [fx.ids.dp, fx.ids.cl], reason: "hoax" }]);
+  assert.equal((await verifyTail(recs)).ok, true);
+  assert.equal(effectiveRetractions(recs).ignored.length, 1, "the dispute was already retracted; the claim is retracted");
+  assert.ok(effectiveRetractions(recs).byId.has(fx.ids.cl));
 }
 
 console.log("ledger: all checks passed");

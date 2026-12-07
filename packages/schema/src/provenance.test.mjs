@@ -15,6 +15,9 @@ import {
   MAX_QUOTE_WORDS,
   SUBJECT_NAME_RE,
   foldSubjectName,
+  foldForMatch,
+  subjectSkeleton,
+  SUBJECT_SEED,
 } from "../dist/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,7 +42,7 @@ test("every violation code has a failing fixture, and it fails with exactly that
   for (const f of bads) {
     assert.deepEqual(codes(run(f)), [...new Set(f.expect)].sort(), f.file);
     for (const c of f.expect) covered.add(c);
-    assert.equal(f.file, `${f.expect[0]}.json`, "fixtures are named for their code");
+    if (!f.extra) assert.equal(f.file, `${f.expect[0]}.json`, "fixtures are named for their code");
   }
   for (const code of VIOLATION_CODES) assert.ok(covered.has(code), `no failing fixture for ${code}`);
 });
@@ -203,31 +206,53 @@ test("unknown-source: provenance, sourcesC, basis, and a quote whose source is n
   assert.deepEqual(codes(run(q)), ["unknown-source"], "the quoted source must be among the sources");
 });
 
+test("person-like names: case-insensitive, shape-based, every script", () => {
+  const yes = [
+    "Jane Example", "Dr Example", "J. Example", "Mary Ann Example", "someone@example.com", "A. B. Example",
+    "john smith", "JOHN SMITH", "Mary McDonald", "Anna de la Cruz", "Dr. who", "a@b", "mr smith",
+    "山田 太郎", "김 민수", "محمد علي", "דוד כהן", "राम शर्मा", "สมชาย ใจดี", "Иван Петров", "José Ángel Núñez",
+  ];
+  for (const n of yes) assert.ok(isPersonLikeName(n), n);
+  const no = [
+    "GPT-4", "Claude Code", "Fancy Bear", "Anthropic", "APT28", "Example Corp", "Fictional Model One", "Example Labs",
+    "Fictional Motors", "Example Agent Harness", "Example", "fictional model", "Storm Example Team", "Claude 3.5 Sonnet",
+    "Node.js", "C++", "GPT-4o", "Google DeepMind", "Hugging Face", "山田太郎",
+  ];
+  for (const n of no) assert.ok(!isPersonLikeName(n), n);
+});
+
 test("person-like names are denied until the owner confirms, for subjects and victims", () => {
-  for (const n of ["Jane Example", "Dr Example", "J. Example", "Mary Ann Example", "someone@example.com", "A. B. Example"]) {
-    assert.ok(isPersonLikeName(n), n);
-  }
-  for (const n of ["Example Corp", "Fictional Model One", "Example Labs", "Fictional Motors", "Example Agent Harness", "Example", "fictional model", "Storm Example Team"]) {
-    assert.ok(!isPersonLikeName(n), n);
-  }
   const s = structuredClone(load("bad").find((f) => f.file === "person-like-subject-name.json"));
   assert.deepEqual(codes(run(s)), ["person-like-subject-name"]);
   assert.deepEqual(run(s, { confirmNotPerson: true }), []);
+  assert.deepEqual(codes(run(s, { confirmNotPerson: true, confirmSubject: "someone else" })), ["unvetted-subject-name"]);
   const v = okHack();
   v.reveals[2].value = { name: "Jane Example" };
   assert.deepEqual(codes(run(v)), ["person-like-subject-name"]);
   assert.deepEqual(run(v, { confirmNotPerson: true }), []);
 });
 
-test("an organisation-like subject name needs an allowlist entry or confirmNotVictim; a model name does not", () => {
+test("a subject needs confirmSubject == the folded name unless it is on the seed list or the allowlist", () => {
   const s = structuredClone(load("bad").find((f) => f.file === "unvetted-subject-name.json"));
-  assert.deepEqual(codes(run(s)), ["unvetted-subject-name"]);
-  assert.deepEqual(run(s, { confirmNotVictim: true }), []);
+  s.request = {};
+  assert.deepEqual(codes(run(s)), ["unvetted-subject-name"], "no confirmation");
+  assert.deepEqual(codes(run(s, { confirmSubject: "something else" })), ["unvetted-subject-name"], "wrong name");
+  assert.deepEqual(codes(run(s, { confirmSubject: "Fictional Deployer Inc" })), ["unvetted-subject-name"], "not the folded form");
+  assert.deepEqual(run(s, { confirmSubject: "fictional deployer inc" }), []);
+  assert.deepEqual(run(s, { confirmNotVictim: true }).length, 1, "the old boolean approves nothing");
   assert.deepEqual(run(s, { subjectAllowlist: ["fictional  DEPLOYER inc"] }), [], "allowlist compares folded names");
   assert.deepEqual(codes(run(s, { subjectAllowlist: ["Other Name"] })), ["unvetted-subject-name"]);
+  // Models are not exempt any more.
   const m = structuredClone(s);
   m.record.subjectKind = "model";
-  assert.deepEqual(run(m), []);
+  assert.deepEqual(codes(run(m)), ["unvetted-subject-name"]);
+  assert.deepEqual(run(m, { confirmSubject: "fictional deployer inc" }), []);
+  // A seed name passes with no flags, whatever its case or spacing.
+  for (const name of ["Claude Code", "anthropic", "GPT-4o", "UK AI Security  Institute"]) {
+    const t = structuredClone(s);
+    t.record.name = name.replace("  ", " ");
+    assert.deepEqual(run(t), [], name);
+  }
 });
 
 test("subject names: no trailing or doubled space; look-alikes fold together", () => {
@@ -236,6 +261,35 @@ test("subject names: no trailing or doubled space; look-alikes fold together", (
   for (const n of ["Fictional Model ", " Fictional Model", "Fictional  Model", ""]) assert.ok(!SUBJECT_NAME_RE.test(n), JSON.stringify(n));
   assert.equal(foldSubjectName("Fictional  MODEL"), foldSubjectName("fictional model"));
   assert.equal(foldSubjectName("Ｆictional Model"), foldSubjectName("Fictional Model"), "NFKC");
+});
+
+test("SUBJECT_NAME_RE: no URLs or handles; real product names pass", () => {
+  for (const n of ["https://t.me/x", "a/b", "x: y", "x:y", "Fictional Model ", " Fictional", "a  b", "a b ", "AI/ML Toolkit", "@someone"]) {
+    assert.ok(!SUBJECT_NAME_RE.test(n), JSON.stringify(n));
+  }
+  for (const n of ["Node.js", "C++", "GPT-4o", "Claude 3.5 Sonnet", "O'Neil Group", "Llama (3)"]) assert.ok(SUBJECT_NAME_RE.test(n), n);
+  assert.ok(SUBJECT_NAME_RE.test("x".repeat(60)));
+  assert.ok(!SUBJECT_NAME_RE.test("x".repeat(61)));
+});
+
+test("matching: diacritics fold, the skeleton ignores everything but letters and digits", () => {
+  assert.equal(foldForMatch("Café  Système"), "cafe systeme");
+  assert.equal(subjectSkeleton("Claude-Code"), subjectSkeleton("claude code"));
+  assert.equal(subjectSkeleton("GPT-4o"), "gpt4o");
+  assert.notEqual(subjectSkeleton("GPT-4"), subjectSkeleton("GPT-40"));
+});
+
+test("the seed list: every entry matches the regex, is not person-like and is unique by skeleton", () => {
+  assert.ok(SUBJECT_SEED.length >= 40 && SUBJECT_SEED.length <= 60, `${SUBJECT_SEED.length} entries`);
+  const seen = new Map();
+  for (const n of SUBJECT_SEED) {
+    assert.ok(SUBJECT_NAME_RE.test(n), `regex: ${n}`);
+    assert.equal(n, n.normalize("NFC"), `NFC: ${n}`);
+    assert.ok(!isPersonLikeName(n), `person-like: ${n}`);
+    const k = subjectSkeleton(n);
+    assert.ok(!seen.has(k), `${n} duplicates ${seen.get(k)}`);
+    seen.set(k, n);
+  }
 });
 
 test("violation details never carry a revealed value or a source host", () => {

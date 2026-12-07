@@ -124,7 +124,7 @@ export default function RootLayout({
             <a href="/stats">Stats</a>
             <a href="/about">Methodology</a>
             <a href="/reference">Reference</a>
-            {process.env.NEXT_PUBLIC_HACKS_PUBLIC === "1" && <a href="/hacks">Hack ledger</a>}
+            {process.env.NEXT_PUBLIC_HACKS_LISTED === "1" && <a href="/hacks">Hack ledger</a>}
           </div>
         </nav>
         <main>{children}</main>

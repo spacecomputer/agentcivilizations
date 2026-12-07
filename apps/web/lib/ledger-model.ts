@@ -8,6 +8,7 @@
 // commitment. Nothing in this file touches a reveal's cleartext.
 
 import type { FuzzyDate } from "@agent-civilizations/schema";
+import { effectiveRetractions } from "@agent-civilizations/verify";
 
 export interface LedgerRec {
   id: string;
@@ -91,8 +92,11 @@ export function sliceForHack(records: readonly LedgerRec[], hackId: string): Led
   for (const d of disputes) subjectIds.add(str(d, "partyId"));
   const subjects = records.filter((r) => r.kind === "subject" && subjectIds.has(r.id));
 
+  // A retraction of a subject the hack's claims name also changes the page
+  // (the claims under it are retracted by cascade), so it travels with it.
+  const retractable = new Set<string>([...targets, ...subjectIds]);
   const retractions = records.filter(
-    (r) => r.kind === "retraction" && strs(r, "retracts").some((id) => targets.has(id)),
+    (r) => r.kind === "retraction" && strs(r, "retracts").some((id) => retractable.has(id)),
   );
   const withdrawals = records.filter(
     (r) =>
@@ -122,11 +126,27 @@ export function withdrawalIndex(records: readonly LedgerRec[]): Map<string, With
   return out;
 }
 
-/** Ids named by a retraction record, with its reason. */
-export function retractionIndex(records: readonly LedgerRec[]): Map<string, { date: string; reason: string }> {
-  const out = new Map<string, { date: string; reason: string }>();
-  for (const r of ofKind(records, "retraction")) {
-    for (const id of strs(r, "retracts")) out.set(id, { date: dayOf(r.recordedAt), reason: str(r, "reason") });
+export interface RetractionInfo {
+  /** The day (UTC) of the retraction that took effect. */
+  date: string;
+  reason: string;
+  /** "direct": this record was retracted. "hack" / "subject": a claim whose hack / named subject was. */
+  via: "direct" | "hack" | "subject";
+  /** For a cascade: the retracted hack or subject that caused it. */
+  rootId?: string;
+}
+
+/**
+ * Effective retractions, id -> why. A thin wrapper over the verifier's
+ * effectiveRetractions (first retraction wins, ignored ones do not count,
+ * claims follow their hack and every subject they name), so the pages, the
+ * grade and the agent count all agree with `verify --ledger`.
+ */
+export function retractionIndex(records: readonly LedgerRec[]): Map<string, RetractionInfo> {
+  const eff = effectiveRetractions(records as unknown as Parameters<typeof effectiveRetractions>[0]);
+  const out = new Map<string, RetractionInfo>();
+  for (const [id, e] of eff.byId) {
+    out.set(id, { date: dayOf(e.date), reason: e.reason, via: e.via, ...(e.rootId ? { rootId: e.rootId } : {}) });
   }
   return out;
 }

@@ -20,7 +20,14 @@ import { canonicalize } from "./index.js";
 import { COMMITMENT_RE, verifyReveal, type Reveal } from "./commit.js";
 import { sha256Hex } from "./util.js";
 import { computeMerkleRoot } from "./index.js";
-import { LEDGER_TABLE, type FieldSpec } from "./ledgerTable.js";
+import {
+  LEDGER_TABLE,
+  INSTANT_RE_SOURCE,
+  SUBJECT_NAME_RE_SOURCE,
+  SUBJECT_NAME_RE_FLAGS,
+  type FieldSpec,
+} from "./ledgerTable.js";
+import { effectiveRetractions, effectiveRetractionsSummary } from "./ledgerEffects.js";
 
 export const LEDGER_SCHEMA = "ledger-v1";
 
@@ -191,6 +198,8 @@ export interface LedgerVerifyResult {
   ok: boolean;
   /** Records with no failure attributed to them. */
   verified: number;
+  /** One-line facts about the chain, e.g. "effective retractions: 1 direct, 2 by cascade, 0 ignored". */
+  summary: string[];
   total: number;
   checkpointsChecked: number;
   failures: LedgerFailure[];
@@ -275,9 +284,15 @@ const ULID_RE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 const SOURCE_ID_RE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 const DAY_STRICT_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const FUZZY_PART_RE = /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/;
-const INSTANT_RE =
-  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,3})?Z$/;
-const SUBJECT_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._+\-/()':]{0,59}$/u;
+// Built from the sources the schema's generated table carries, never a hand
+// copy: ledger.table.test.mjs fails if these drift from packages/schema.
+// An instant has exactly three fractional digits, so string order is time order.
+const INSTANT_RE = new RegExp(INSTANT_RE_SOURCE);
+const SUBJECT_NAME_RE = new RegExp(SUBJECT_NAME_RE_SOURCE, SUBJECT_NAME_RE_FLAGS);
+/** A homoglyph name: one token that mixes Latin letters with Cyrillic or Greek. */
+function hasMixedScriptToken(name: string): boolean {
+  return name.split(/\s+/u).some((t) => /\p{Script=Latin}/u.test(t) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(t));
+}
 const ID_BY_KIND: Record<string, RegExp> = Object.fromEntries(
   Object.entries(LEDGER_ID_PREFIX).map(([k, p]) => [p, new RegExp(`^${p}_[0-9A-HJKMNP-TV-Z]{26}$`)]),
 );
@@ -327,7 +342,7 @@ export function specAccepts(spec: FieldSpec, v: unknown): boolean {
     case "fuzzy":
       return typeof v === "string" && isFuzzyPart(v);
     case "subjectName":
-      return typeof v === "string" && SUBJECT_NAME_RE.test(v) && v === v.normalize("NFC");
+      return typeof v === "string" && SUBJECT_NAME_RE.test(v) && v === v.normalize("NFC") && !hasMixedScriptToken(v);
   }
 }
 
@@ -471,6 +486,25 @@ function checkKind(rec: R, kind: LedgerKind, earlier: Map<string, R>, fail: Fail
         }
       }
       reqPresent(rec, "reason", fail);
+      // supersededBy: an earlier record of the same kind as the one target,
+      // never itself a target. Required for a replacing reason.
+      const sup = rec.supersededBy;
+      if (sup === undefined) {
+        if (rec.reason === "duplicate" || rec.reason === "provenance-error") {
+          fail("kind-constraint", `reason ${String(rec.reason)} requires supersededBy`);
+        }
+      } else if (typeof sup !== "string") {
+        fail("kind-constraint", "supersededBy must be a record id");
+      } else {
+        if (list.length !== 1) fail("kind-constraint", "supersededBy needs exactly one target in retracts");
+        if (list.includes(sup)) fail("kind-constraint", "a record cannot supersede itself");
+        refKind("supersededBy", sup, null);
+        const replaced = typeof list[0] === "string" ? earlier.get(list[0])?.kind : undefined;
+        const by = earlier.get(sup)?.kind;
+        if (list.length === 1 && replaced && by && replaced !== by) {
+          fail("reference", `supersededBy ${sup} is a ${String(by)}, not a ${String(replaced)}`);
+        }
+      }
       break;
     }
     case "withdrawal": {
@@ -635,9 +669,16 @@ export async function verifyLedger(
     limits.push(unsealedLimit(lastSeq - lastSealed, lastSealed));
   }
 
+  // Retractions that break the semantic rules are ignored with a warning,
+  // never a failure (the charter and unknown ids are failures above).
+  const effects = effectiveRetractions(ordered);
+  for (const w of effects.warnings) warnings.push(w);
+  const summary = [effectiveRetractionsSummary(effects)];
+
   return {
     ok: failures.length === 0,
     verified: ordered.filter((r) => !bad.has(r.id)).length,
+    summary,
     total: records.length,
     checkpointsChecked,
     failures,

@@ -1,0 +1,15 @@
+{
+  "kind": "charter",
+  "body": {
+    "provenance": [],
+    "refs": [],
+    "licenseLedgerSha256": "a3070699f8964b2a8fee4c920fb50e245b7d59b17b42d2ecfa9dabae40063284",
+    "licenseLedgerVersion": 1,
+    "commitScheme": "c1",
+    "gradeRule": "ai-grade-v1",
+    "agentCountRule": "agent-count-v1",
+    "inclusionRule": "ledger-inclusion-v1"
+  },
+  "reveals": [],
+  "id": "ch_01JZZZZZZZZZZZZZZZZZZZZZ01"
+}

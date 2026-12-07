@@ -12,6 +12,7 @@ import {
   ID_RE,
   LEDGER_BODY_SCHEMAS,
   LEDGER_RETRACTION_REASONS,
+  INSTANT_RE,
   COMMITMENT_RE,
   FuzzyDate,
   parseLedgerBody,
@@ -76,16 +77,60 @@ test("only the charter is genesis", () => {
   assert.equal(parseLedgerBody({ ...byKind("hack"), prevHash: null }).success, false);
 });
 
-test("the ledger retraction reasons are the events reasons plus provenance-error", () => {
+test("the ledger retraction reasons are the events reasons plus provenance-error and takedown", () => {
   const src = readFileSync(resolve(here, "../../../functions/src/retract.ts"), "utf8");
   const block = src.match(/RETRACTION_REASONS\s*=\s*\[([\s\S]*?)\]\s*as const/);
   assert.ok(block, "RETRACTION_REASONS found in functions/src/retract.ts");
   const eventsReasons = [...block[1].matchAll(/"([a-z-]+)"/g)].map((m) => m[1]);
   assert.ok(eventsReasons.length >= 4);
-  assert.deepEqual([...LEDGER_RETRACTION_REASONS], [...eventsReasons, "provenance-error"]);
+  assert.deepEqual([...LEDGER_RETRACTION_REASONS], [...eventsReasons, "provenance-error", "takedown"]);
   const r = byKind("retraction");
   assert.ok(parseLedgerBody(r).success);
   assert.equal(parseLedgerBody({ ...r, reason: "because" }).success, false, "closed enum");
+});
+
+test("retraction: supersededBy is required to replace, single-target, and never the target itself", () => {
+  const r = byKind("retraction");
+  const ok = (x) => parseLedgerBody(x).success;
+  assert.ok(ok(r), "provenance-error with supersededBy");
+  const noSup = { ...r };
+  delete noSup.supersededBy;
+  assert.equal(ok(noSup), false, "provenance-error without supersededBy");
+  assert.equal(ok({ ...noSup, reason: "duplicate" }), false, "duplicate without supersededBy");
+  assert.ok(ok({ ...noSup, reason: "takedown" }), "takedown is accepted and needs no replacement");
+  assert.ok(ok({ ...noSup, reason: "hoax" }));
+  assert.ok(ok({ ...noSup, reason: "misclassified", supersededBy: r.supersededBy }), "optional for other reasons");
+  assert.equal(ok({ ...r, retracts: [r.retracts[0], "cl_01JZZZZZZZZZZZZZZZZZZZZZ03"] }), false, "two targets");
+  assert.ok(ok({ ...noSup, reason: "hoax", retracts: [r.retracts[0], "cl_01JZZZZZZZZZZZZZZZZZZZZZ03"] }), "two targets are fine without supersededBy");
+  assert.equal(ok({ ...r, supersededBy: r.retracts[0] }), false, "supersededBy equal to the target");
+  assert.equal(ok({ ...r, supersededBy: "not-an-id" }), false);
+});
+
+test("INSTANT_RE: exactly three fractional digits; string order is time order", () => {
+  for (const bad of ["2026-12-07T12:00:00Z", "2026-12-07T12:00:00.5Z", "2026-12-07T12:00:00.50Z", "2026-12-07T12:00:00.0000Z", "2026-12-07T12:00:00.000+00:00", "2026-12-07 12:00:00.000Z"]) {
+    assert.equal(INSTANT_RE.test(bad), false, bad);
+  }
+  assert.ok(INSTANT_RE.test("2026-12-07T12:00:00.000Z"));
+  const h = byKind("hack");
+  assert.equal(parseLedgerBody({ ...h, recordedAt: "2026-12-07T12:00:00Z" }).success, false);
+  assert.equal(parseLedgerBody({ ...h, recordedAt: "2026-12-07T12:00:00.5Z" }).success, false);
+  assert.ok(parseLedgerBody({ ...h, recordedAt: "2026-12-07T12:00:00.000Z" }).success);
+  // The reason it is frozen this way: "Z" sorts after "." so the loose forms misorder.
+  assert.ok("2026-12-07T12:00:00Z" > "2026-12-07T12:00:00.500Z");
+  const a = "2026-12-07T12:00:00.000Z";
+  const b = "2026-12-07T12:00:00.500Z";
+  assert.ok(a < b && Date.parse(a) < Date.parse(b));
+});
+
+test("a subject name cannot be a URL, a handle or mix scripts in a token", () => {
+  const s = byKind("subject");
+  for (const name of ["https://t.me/x", "a/b", "x: y", "a  b", "a b ", " a"]) {
+    assert.equal(parseLedgerBody({ ...s, name }).success, false, JSON.stringify(name));
+  }
+  for (const name of ["Node.js", "C++", "GPT-4o", "Claude 3.5 Sonnet"]) assert.ok(parseLedgerBody({ ...s, name }).success, name);
+  assert.equal(parseLedgerBody({ ...s, name: "Cl\u0430ude" }).success, false, "Cyrillic a inside a Latin token");
+  assert.equal(parseLedgerBody({ ...s, name: "G\u03a1T-4" }).success, false, "Greek rho inside a Latin token");
+  assert.ok(parseLedgerBody({ ...s, name: "\u0418\u0432\u0430\u043d" }).success, "a wholly Cyrillic token is fine");
 });
 
 test("a claim needs agentAction exactly when the predicate is agent-initiated", () => {

@@ -24,7 +24,7 @@ import {
   LEDGER_ENABLED,
   inSealWindow,
 } from "../lib-modules/ledger.js";
-import { MintViolationError } from "@agent-civilizations/schema";
+import { MintViolationError, foldSubjectName } from "@agent-civilizations/schema";
 import {
   verifyLedger,
   verifyReveal,
@@ -67,9 +67,13 @@ const setClock = (iso) => (clockMs = Date.parse(iso));
 const nowFn = () => new Date(clockMs);
 const advance = (min = 1) => (clockMs += min * 60_000);
 
+// A subject needs the owner to type its name back (confirmSubject). The helper does
+// that for the test unless the call says otherwise (confirmSubject: undefined or "none").
 const mint = async (db, kind, body, reveals = [], opts = {}) => {
   advance();
-  return mintRecord(kind, body, reveals, { db, now: nowFn, policy, ...opts });
+  const o = { db, now: nowFn, policy, ...opts };
+  if (kind === "subject" && !("confirmSubject" in opts) && typeof body.name === "string") o.confirmSubject = foldSubjectName(body.name);
+  return mintRecord(kind, body, reveals, o);
 };
 
 const ENVELOPE = ["schema", "id", "kind", "recordedAt", "seq", "prevHash"];
@@ -98,8 +102,8 @@ async function buildLedger(db) {
   const ch = await mintFixture(db, "charter");
   const model = await mint(db, "subject", subjectBody("Fictional Model One", "model"));
   // Organisation-like subjects are permanent clear text: the owner confirms them.
-  const lab = await mint(db, "subject", subjectBody("Fictional Lab", "evaluator"), [], { confirmNotVictim: true });
-  const dep = await mint(db, "subject", subjectBody("Fictional Deployer Inc", "vendor"), [], { confirmNotVictim: true });
+  const lab = await mint(db, "subject", subjectBody("Fictional Lab", "evaluator"), []);
+  const dep = await mint(db, "subject", subjectBody("Fictional Deployer Inc", "vendor"), []);
   const hack = await mintFixture(db, "hack");
   const claim = await mintFixture(db, "claim-agent", {
     objectId: hack.record.id,
@@ -209,6 +213,7 @@ await test("chain: recordedAt never goes backwards when the clock does", async (
   const a = await mint(db, "subject", subjectBody("Fictional Model One", "model"));
   setClock("2026-12-01T08:00:00.000Z"); // five hours earlier
   const b = await mintRecord("subject", subjectBody("Fictional Model Two", "model"), [], {
+    confirmSubject: foldSubjectName("Fictional Model Two"),
     db,
     now: nowFn,
     policy,
@@ -419,7 +424,7 @@ await test("concurrent mints serialise: no duplicate seq, no fork, every record 
   await mintFixture(db, "charter");
   const N = 12;
   const names = Array.from({ length: N }, (_, i) => `Fictional Model ${String.fromCharCode(65 + i)}`);
-  const results = await Promise.all(names.map((n) => mintRecord("subject", subjectBody(n, "model"), [], { db, now: nowFn, policy })));
+  const results = await Promise.all(names.map((n) => mintRecord("subject", subjectBody(n, "model"), [], { confirmSubject: foldSubjectName(n), db, now: nowFn, policy })));
   const recs = bySeq(await dump(db, "ledger"));
   assert.equal(recs.length, N + 1);
   assert.deepEqual(recs.map((r) => r.seq), Array.from({ length: N + 1 }, (_, i) => i));
@@ -481,7 +486,7 @@ await test("window: no record from 23:55 to 00:20 UTC, and none on a day already
   await mintFixture(db, "charter");
   for (const t of ["2026-12-01T23:57:00.000Z", "2026-12-02T00:10:00.000Z"]) {
     setClock(t);
-    await rejectsWith(mintRecord("subject", subjectBody("Fictional Model One", "model"), [], { db, now: nowFn, policy }), LedgerError, "seal-window");
+    await rejectsWith(mintRecord("subject", subjectBody("Fictional Model One", "model"), [], { confirmSubject: foldSubjectName("Fictional Model One"), db, now: nowFn, policy }), LedgerError, "seal-window");
   }
   assert.equal(await count(db, "ledger"), 1);
 
@@ -596,14 +601,14 @@ await test("seal: pending never seals today, and a mint into a sealed day (clock
 
   // the clock steps back into the sealed day: refused, nothing written
   setClock("2026-12-01T11:00:00.000Z");
-  await rejectsWith(mintRecord("subject", subjectBody("Fictional Model Two", "model"), [], { db, now: nowFn, policy }), LedgerError, "sealed-day");
+  await rejectsWith(mintRecord("subject", subjectBody("Fictional Model Two", "model"), [], { confirmSubject: foldSubjectName("Fictional Model Two"), db, now: nowFn, policy }), LedgerError, "sealed-day");
   assert.equal(await count(db, "ledger"), 2);
   // once 2026-12-02 is sealed too, nothing can join it either
   setClock("2026-12-04T10:00:00.000Z");
   await sealLedgerPending({ db, now: nowFn });
   assert.equal(await count(db, "ledgerCheckpoints"), 2);
   setClock("2026-12-02T12:00:00.000Z");
-  await rejectsWith(mintRecord("subject", subjectBody("Fictional Model Three", "model"), [], { db, now: nowFn, policy }), LedgerError, "sealed-day");
+  await rejectsWith(mintRecord("subject", subjectBody("Fictional Model Three", "model"), [], { confirmSubject: foldSubjectName("Fictional Model Three"), db, now: nowFn, policy }), LedgerError, "sealed-day");
   assert.equal(await count(db, "ledger"), 2);
 });
 
@@ -655,10 +660,22 @@ await test("every kind mints and the whole chain verifies (retraction aside, see
   assert.deepEqual(v.failures, [], JSON.stringify(v.failures));
 });
 
+// A second claim about the same hack, built like the one in buildLedger.
+const mintClaim = (db, l, overrides = {}) =>
+  mintFixture(db, "claim-agent", {
+    objectId: l.hack.record.id,
+    subjectIds: [l.model.record.id],
+    claimantId: l.lab.record.id,
+    agentAction: { ...fixture("claim-agent").record.agentAction, deployerId: l.dep.record.id, evaluatorId: l.lab.record.id },
+    ...overrides,
+  });
+const retract = (db, ids, extra = {}) => mintFixture(db, "retraction", { retracts: ids, supersededBy: undefined, reason: "misclassified", ...extra });
+
 await test("retraction mints in the shape the schema freezes (an array), and the verifier accepts it", async () => {
   const db = await freshDb();
   const l = await buildLedger(db);
-  const rt = await mintFixture(db, "retraction", { retracts: [l.claim.record.id] });
+  const replacement = await mintClaim(db, l);
+  const rt = await mintFixture(db, "retraction", { retracts: [l.claim.record.id], supersededBy: replacement.record.id });
   assert.deepEqual(rt.record.retracts, [l.claim.record.id]);
   await rejectsWith(mintFixture(db, "retraction", { retracts: [l.ch.record.id] }), LedgerError, "reference");
   await rejectsWith(mintFixture(db, "retraction", { retracts: ["cl_01JZZZZZZZZZZZZZZZZZZZZZ55"] }), LedgerError, "reference");
@@ -667,15 +684,132 @@ await test("retraction mints in the shape the schema freezes (an array), and the
   assert.equal(v.ok, true, JSON.stringify(v.failures));
 });
 
-await test("subjects: an organisation-like name needs confirmNotVictim or the allowlist; look-alikes and edge spaces are refused", async () => {
+await test("retraction refusals: a retraction, a withdrawal, a charter, an already retracted record, a missing or mismatched replacement", async () => {
+  const db = await freshDb();
+  const l = await buildLedger(db);
+  const rt = await retract(db, [l.claim.record.id]);
+  const n = await count(db, "ledger");
+  // a retraction cannot be retracted
+  await rejectsWith(retract(db, [rt.record.id]), LedgerError, "reference");
+  // the first retraction wins: no second retraction of the same record, alone or in a batch
+  await rejectsWith(retract(db, [l.claim.record.id]), LedgerError, "reference");
+  await rejectsWith(retract(db, [l.hack.record.id, l.claim.record.id]), LedgerError, "reference");
+  // a withdrawal cannot be retracted
+  const c = l.hack.record.victimC;
+  const wd = await mintFixture(db, "withdrawal", { withdraws: [{ recordId: l.hack.record.id, fieldPath: "/victimC", c }] });
+  await rejectsWith(retract(db, [wd.record.id]), LedgerError, "reference");
+  // the charter
+  await rejectsWith(retract(db, [l.ch.record.id]), LedgerError, "reference");
+  // a replacement that does not exist, or is not the kind of the record it replaces
+  await rejectsWith(
+    mintFixture(db, "retraction", { retracts: [l.hack.record.id], reason: "duplicate", supersededBy: "hk_01JZZZZZZZZZZZZZZZZZZZZZ55" }),
+    LedgerError,
+    "reference",
+  );
+  await rejectsWith(
+    mintFixture(db, "retraction", { retracts: [l.hack.record.id], reason: "duplicate", supersededBy: l.model.record.id }),
+    LedgerError,
+    "reference",
+  );
+  assert.equal(await count(db, "ledger"), n + 1, "only the withdrawal was added");
+  // a retraction of an unretracted record still works
+  await retract(db, [l.hack.record.id]);
+  const v = await verifyLedger(bySeq(await dump(db, "ledger")));
+  assert.equal(v.ok, true, JSON.stringify(v.failures));
+});
+
+await test("retraction refusals: a claim about a retracted hack or subject, and a hack inside a retracted hack", async () => {
+  const db = await freshDb();
+  const l = await buildLedger(db);
+  const other = await mint(db, "subject", subjectBody("Fictional Model Other", "model"));
+  await retract(db, [other.record.id]);
+  await rejectsWith(mintClaim(db, l, { subjectIds: [other.record.id] }), LedgerError, "reference");
+  await rejectsWith(mintClaim(db, l, { subjectIds: [l.model.record.id, other.record.id] }), LedgerError, "reference");
+  // a retracted claimant or deployer is refused as well
+  await retract(db, [l.dep.record.id]);
+  await rejectsWith(mintClaim(db, l), LedgerError, "reference");
+  const db2 = await freshDb();
+  const l2 = await buildLedger(db2);
+  const part = await mintFixture(db2, "hack", { partOf: l2.hack.record.id });
+  assert.equal(part.record.partOf, l2.hack.record.id);
+  await retract(db2, [l2.hack.record.id]);
+  await rejectsWith(mintClaim(db2, l2), LedgerError, "reference");
+  await rejectsWith(mintFixture(db2, "hack", { partOf: l2.hack.record.id }), LedgerError, "reference");
+  // an unrelated, unretracted hack and claim still mint
+  const h2 = await mintFixture(db2, "hack");
+  await mintClaim(db2, l2, { objectId: h2.record.id });
+});
+
+await test("disputes: allowed against a retracted record; refused against a charter, subject, retraction or withdrawal", async () => {
+  const db = await freshDb();
+  const l = await buildLedger(db);
+  const rt = await retract(db, [l.claim.record.id]);
+  const against = (targetId) => mintFixture(db, "dispute", { targetId, partyId: l.lab.record.id });
+  await against(l.claim.record.id); // retracted, still disputable
+  await against(l.hack.record.id);
+  const n = await count(db, "ledger");
+  await rejectsWith(against(l.ch.record.id), LedgerError, "reference");
+  await rejectsWith(against(l.model.record.id), LedgerError, "reference");
+  await rejectsWith(against(rt.record.id), LedgerError, "reference");
+  const wd = await mintFixture(db, "withdrawal", { withdraws: [{ recordId: l.hack.record.id, fieldPath: "/victimC", c: l.hack.record.victimC }] });
+  await rejectsWith(against(wd.record.id), LedgerError, "reference");
+  assert.equal(await count(db, "ledger"), n + 1);
+});
+
+await test("recordedAt: a last record dated without milliseconds is refused at mint, and nothing is written", async () => {
+  const db = await freshDb();
+  setClock("2026-12-01T10:00:00.000Z");
+  await mintFixture(db, "charter");
+  const doc = db.collection("ledger").doc((await dump(db, "ledger"))[0].id);
+  const rec = (await doc.get()).data();
+  const { contentHash: _drop, ...rest } = rec;
+  const odd = { ...rest, recordedAt: "2026-12-01T11:00:00Z" }; // later than the test clock, so the clamp keeps it
+  const hash = await computeLedgerHash(odd);
+  await doc.set({ ...odd, contentHash: hash });
+  await db.collection("ledgerHead").doc("main").set({ seq: 0, headHash: hash, recordedAt: odd.recordedAt });
+  const err = await rejectsWith(mint(db, "subject", subjectBody("Fictional Model Millis", "model")), LedgerError, "clock");
+  assert.match(err.message, /mmm/);
+  assert.equal(await count(db, "ledger"), 1);
+});
+
+await test("subjects: names collide by skeleton, a retracted subject still blocks its name, and a Latin/Cyrillic mix is refused", async () => {
+  const db = await freshDb();
+  await mintFixture(db, "charter");
+  const a = await mint(db, "subject", subjectBody("Open AI", "vendor"));
+  for (const n of ["OpenAI", "openai", "Open-AI", "OPEN  AI", "Open.AI"]) {
+    await rejectsWith(mint(db, "subject", subjectBody(n, "vendor")), LedgerError, "bad-input");
+  }
+  // retracted, still taken
+  await retract(db, [a.record.id]);
+  await rejectsWith(mint(db, "subject", subjectBody("OpenAI", "vendor")), LedgerError, "bad-input");
+  // a Cyrillic A in the first letter
+  await rejectsWith(mint(db, "subject", subjectBody("\u0410nthropic", "vendor")), LedgerError, "schema");
+  const n = await count(db, "ledger");
+  assert.equal(n, 3, "charter, Open AI, its retraction");
+  // an unrelated name is fine
+  await mint(db, "subject", subjectBody("Fictional Model Unrelated", "model"));
+});
+
+await test("subjects: confirmSubject must equal the folded name; a different name's confirmation approves nothing", async () => {
+  const db = await freshDb();
+  await mintFixture(db, "charter");
+  const b = subjectBody("Fictional Holdings Group", "vendor");
+  await rejectsWith(mint(db, "subject", b, [], { confirmSubject: undefined }), MintViolationError);
+  await rejectsWith(mint(db, "subject", b, [], { confirmSubject: "fictional model one" }), MintViolationError);
+  await rejectsWith(mint(db, "subject", b, [], { confirmSubject: undefined, confirmNotVictim: true }), MintViolationError);
+  const ok = await mint(db, "subject", b, [], { confirmSubject: foldSubjectName("Fictional Holdings Group") });
+  assert.equal(ok.record.name, "Fictional Holdings Group");
+});
+
+await test("subjects: a name needs confirmSubject or the allowlist; look-alikes and edge spaces are refused", async () => {
   const db = await freshDb();
   await mintFixture(db, "charter");
   const org = subjectBody("Fictional Holdings Group", "vendor");
-  await rejectsWith(mint(db, "subject", org), MintViolationError);
-  const a = await mint(db, "subject", org, [], { confirmNotVictim: true });
+  await rejectsWith(mint(db, "subject", org, [], { confirmSubject: undefined }), MintViolationError);
+  const a = await mint(db, "subject", org, []);
   assert.equal(a.record.name, "Fictional Holdings Group");
-  await rejectsWith(mint(db, "subject", subjectBody("fictional holdings group", "vendor"), [], { confirmNotVictim: true }), LedgerError, "bad-input");
-  const listed = await mint(db, "subject", subjectBody("Fictional Agency Two", "government-body"), [], { subjectAllowlist: ["fictional  agency TWO"] });
+  await rejectsWith(mint(db, "subject", subjectBody("fictional holdings group", "vendor"), []), LedgerError, "bad-input");
+  const listed = await mint(db, "subject", subjectBody("Fictional Agency Two", "government-body"), [], { confirmSubject: undefined, subjectAllowlist: ["fictional  agency TWO"] });
   assert.equal(listed.record.subjectKind, "government-body");
   await rejectsWith(mint(db, "subject", subjectBody("Fictional Model ", "model")), LedgerError, "schema");
 });
@@ -685,7 +819,7 @@ await test("clock: a record dated more than two minutes ahead of server time is 
   await mintFixture(db, "charter");
   const n = await count(db, "ledger");
   await rejectsWith(
-    mintRecord("subject", subjectBody("Fictional Model Clock", "model"), [], { db, now: () => new Date(Date.now() + 3 * 3600_000), policy }),
+    mintRecord("subject", subjectBody("Fictional Model Clock", "model"), [], { confirmSubject: foldSubjectName("Fictional Model Clock"), db, now: () => new Date(Date.now() + 3 * 3600_000), policy }),
     LedgerError,
     "clock",
   );

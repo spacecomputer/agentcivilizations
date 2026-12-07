@@ -1,0 +1,11 @@
+{
+  "kind": "subject",
+  "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ14",
+  "body": {
+    "name": "Jordan Quillfeather",
+    "isNaturalPerson": false,
+    "subjectKind": "vendor"
+  },
+  "confirmSubject": "jordan quillfeather",
+  "confirmNotPerson": true
+}

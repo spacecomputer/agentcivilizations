@@ -1,0 +1,10 @@
+{
+  "kind": "subject",
+  "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ13",
+  "body": {
+    "name": "Fictional Deployer Inc",
+    "isNaturalPerson": false,
+    "subjectKind": "vendor"
+  },
+  "confirmSubject": "fictional deployer inc"
+}

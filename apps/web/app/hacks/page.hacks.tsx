@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description:
     "A public ledger of significant cyber incidents and the claims others have made about AI involvement in them, recorded as reported speech with a published grading rule.",
   alternates: { canonical: "https://agentcivilizations.org/hacks" },
-  // noindex while the owner decides; takedowns cannot recall a search cache.
+  // noindex, nofollow while the owner decides; takedowns cannot recall a search cache.
   robots: { index: false, follow: false },
 };
 

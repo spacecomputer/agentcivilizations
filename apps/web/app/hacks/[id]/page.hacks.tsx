@@ -18,6 +18,11 @@ import { humanSlug, ofKind, sliceForHack, str } from "@/lib/ledger-model";
 
 const SHELL = "_";
 
+// "noindex, nofollow, noarchive, nosnippet, noimageindex", on every outcome of
+// this route, permanently: a withdrawal cannot recall a search cache, a cached
+// copy or a snippet, and a record page carries a victim's name once revealed.
+const ROBOTS = { index: false, follow: false, noarchive: true, nosnippet: true, noimageindex: true } as const;
+
 export async function generateStaticParams() {
   const ledger = await ledgerAtBuild();
   return [{ id: SHELL }, ...ofKind(ledger.records, "hack").map((h) => ({ id: h.id }))];
@@ -25,18 +30,17 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  if (id === SHELL) return { title: "Hack ledger record", robots: { index: false, follow: false } };
+  if (id === SHELL) return { title: "Hack ledger record", robots: ROBOTS };
   const ledger = await ledgerAtBuild();
   const h = ofKind(ledger.records, "hack").find((r) => r.id === id);
-  if (!h) return { title: "Record not found", robots: { index: false, follow: false } };
+  if (!h) return { title: "Record not found", robots: ROBOTS };
   const title = `${cap(hackDescriptor(h))}: ${humanSlug(str(h, "hackType"))}`;
   const url = `https://agentcivilizations.org/hacks/${encodeURIComponent(id)}`;
   return {
     title,
     description: `A ${humanSlug(str(h, "hackType"))} recorded in the hack ledger, with the claims others have made about AI involvement, as reported speech.`,
     alternates: { canonical: url },
-    // Hack pages stay out of search indexes: a withdrawal cannot recall a search cache.
-    robots: { index: false, follow: false },
+    robots: ROBOTS,
   };
 }
 

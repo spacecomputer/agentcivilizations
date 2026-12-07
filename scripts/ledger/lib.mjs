@@ -10,8 +10,16 @@
 //     writes nothing, to the target or anywhere else. A dry run may read a target
 //     (to learn the chain head) but never writes it.
 //   * --now (a fake clock) is accepted only for a dry run or an emulator.
+//   * A REAL production write (mint.mjs) also needs two local artifacts, checked by
+//     requireProductionMintGate(): a clean `preflight.mjs --phase mint` stamp for this exact
+//     commit, under 24 hours old, and an approval file bound to the SHA-256 of the exact draft
+//     bytes (approve.mjs). These guard against mistakes, not against the owner: the Admin SDK
+//     bypasses the rules and the owner holds the credentials. withdraw.mjs is NEVER gated:
+//     a takedown must not wait on a checklist.
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { scanForValues } from "../leak-scan.mjs";
@@ -22,6 +30,10 @@ export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..")
 export const DEFAULT_PRIVATE_DIR = join(REPO, "private");
 
 export class UsageError extends Error {}
+/** A gate said no (exit 1): the arguments were fine, the preconditions were not. */
+export class GateError extends Error {}
+
+export const sha256Hex = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /** realpath of the nearest existing ancestor, with the not-yet-created tail put back (so symlinks cannot hide a path). */
 function realish(p) {
@@ -59,6 +71,16 @@ export function assertPrivatePath(p, flag, repo = REPO) {
   if (within(repoReal, abs) && !within(join(repoReal, "private"), abs)) {
     throw new UsageError(`${flag} ${p} is inside the repository but not under private/ (git-ignored). Cleartext must go under private/ or outside the repo.`);
   }
+  return resolve(p);
+}
+
+/**
+ * Like assertPrivatePath, but stricter: the path must be INSIDE the repository's git-ignored private/ folder
+ * (the emulator-only tools write nowhere else, not even outside the repo). Returns the resolved path.
+ */
+export function assertUnderPrivate(p, flag, repo = REPO) {
+  const abs = realish(p);
+  if (!within(join(realish(repo), "private"), abs)) throw new UsageError(`${flag} ${p} is not under ${join(repo, "private")}: this tool writes only there`);
   return resolve(p);
 }
 
@@ -189,6 +211,95 @@ export function readJsonFile(p, what) {
   }
 }
 
+/**
+ * A production MINT needs a clean `preflight.mjs --phase mint` on this exact commit within
+ * 24 hours. (A WITHDRAWAL never does.) `repo` and `now` are parameters for the tests.
+ */
+export function requirePreflightStamp(phase, { repo = REPO, now = Date.now(), maxAgeHours = 24 } = {}) {
+  let s;
+  try {
+    s = JSON.parse(readFileSync(join(repo, "private", "gate", `preflight-${phase}.json`), "utf8"));
+  } catch {
+    throw new GateError(`not-approved: no passing preflight on file. Run: node scripts/ledger/preflight.mjs --phase ${phase}`);
+  }
+  let head;
+  try {
+    head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    throw new GateError("not-approved: cannot read git HEAD, so the preflight stamp cannot be matched to a commit");
+  }
+  if (s?.phase !== phase) throw new GateError(`not-approved: the stamp on file is for phase '${s?.phase}', not '${phase}': run preflight --phase ${phase}`);
+  if (s.head !== head) throw new GateError(`not-approved: the ${phase} preflight was for commit ${String(s.head).slice(0, 8)}, HEAD is ${head.slice(0, 8)}: run it again`);
+  const at = Date.parse(s.at);
+  if (!(now - at < maxAgeHours * 36e5) || !(at <= now + 6e4)) throw new GateError(`not-approved: the ${phase} preflight is older than ${maxAgeHours} h (or dated in the future): run it again`);
+  return s;
+}
+
+/** The 13 checklist numbers an approval must answer (approve.mjs). */
+export const CHECKLIST_ITEMS = 13;
+
+/**
+ * The approval for exactly these draft bytes: private/approvals/<sha256>.json, written by
+ * approve.mjs after preview.mjs. Any edit to the draft changes the hash and voids it.
+ */
+export function requireApproval(draftBytes, { repo = REPO, privateDir = join(repo, "private") } = {}) {
+  const sha = sha256Hex(draftBytes);
+  const f = join(privateDir, "approvals", `${sha}.json`);
+  let a;
+  try {
+    a = JSON.parse(readFileSync(f, "utf8"));
+  } catch {
+    throw new GateError(`not-approved: no approval for this draft (sha256 ${sha.slice(0, 12)}...). Any edit voids an approval. Run preview.mjs, then approve.mjs on the file`);
+  }
+  if (a?.draftSha256 !== sha) throw new GateError(`not-approved: ${f} names a different draft hash`);
+  const answers = a.answers ?? {};
+  for (let i = 1; i <= CHECKLIST_ITEMS; i++) {
+    if (typeof answers[i] !== "string" || answers[i].trim() === "") throw new GateError(`not-approved: checklist item ${i} is unanswered in the approval`);
+  }
+  if (typeof a.approvedAt !== "string" || typeof a.previewedAt !== "string") throw new GateError("not-approved: the approval has no preview or approval time");
+  return a;
+}
+
+/** Both gates, in order, for a real production write. Throws GateError. */
+export function requireProductionMintGate(draftBytes, opts = {}) {
+  requirePreflightStamp("mint", opts);
+  return requireApproval(draftBytes, opts);
+}
+
+/** Is this target a real write to the production project? */
+export const isProductionWrite = (target) => target.write && target.mode === "project" && target.project === PROD_PROJECT;
+
+/** Append one line to the operator log (private/operator-log.jsonl): who confirmed what, when. */
+export function logOperator(entry, { privateDir = DEFAULT_PRIVATE_DIR, now = () => new Date() } = {}) {
+  mkdirSync(privateDir, { recursive: true, mode: 0o700 });
+  appendFileSync(join(privateDir, "operator-log.jsonl"), JSON.stringify({ at: now().toISOString(), ...entry }) + "\n", { mode: 0o600 });
+}
+
+/**
+ * The guard shared by the emulator-only tools (preview, rehearse, dry-run): a loopback
+ * emulator and a demo- project, from the environment. Returns {host, project}. Throws UsageError.
+ */
+export function requireDemoEmulator(env = process.env) {
+  const host = env.FIRESTORE_EMULATOR_HOST;
+  if (!host || !LOOPBACK.test(host)) throw new UsageError("FIRESTORE_EMULATOR_HOST must be a loopback emulator (use `firebase emulators:exec --only firestore --project demo-...`)");
+  const project = env.GCLOUD_PROJECT || "";
+  if (!project.startsWith("demo-")) throw new UsageError(`the project id must start with demo- (got '${project || "nothing"}'); set GCLOUD_PROJECT or use emulators:exec --project demo-...`);
+  return { host, project };
+}
+
+/**
+ * Re-run `script argv` inside its own Firestore emulator (firebase emulators:exec, a demo- project; needs Java 21+),
+ * for the emulator-only tools run by hand. Returns the exit code.
+ */
+export function reexecInEmulator(script, argv, project, env = process.env) {
+  const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
+  const cmd = [process.execPath, script, ...argv].map(q).join(" ");
+  const childEnv = { ...env, AC_EMULATOR_INNER: "1" };
+  if (!childEnv.JAVA_HOME && existsSync("/opt/homebrew/opt/openjdk@21")) childEnv.JAVA_HOME = "/opt/homebrew/opt/openjdk@21";
+  const r = spawnSync("npx", ["firebase", "emulators:exec", "--only", "firestore", "--project", project, cmd], { cwd: REPO, stdio: "inherit", env: childEnv });
+  return r.status ?? 1;
+}
+
 export const hexOf = (c) => c.slice(3);
 export const C_RE = /^c1:[0-9a-f]{64}$/;
 
@@ -198,7 +309,7 @@ export function mask(v) {
   return `<${s.length} chars>`;
 }
 
-/** Run a CLI main(), mapping UsageError to exit 64 and other errors to exit 1. */
+/** Run a CLI main(), mapping UsageError to exit 64, a refused gate or any other error to exit 1. */
 export async function run(main) {
   try {
     process.exitCode = (await main()) ?? 0;
@@ -206,6 +317,9 @@ export async function run(main) {
     if (err instanceof UsageError) {
       console.error(`error: ${err.message}`);
       process.exitCode = 64;
+    } else if (err instanceof GateError) {
+      console.error(`refused: ${err.message}`);
+      process.exitCode = 1;
     } else {
       console.error(`error: ${err?.code ? `[${err.code}] ` : ""}${err?.message ?? err}`);
       process.exitCode = 1;

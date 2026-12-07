@@ -179,7 +179,16 @@ const reveals = write("reveals.json", fx.reveals);
   assert.equal(unsealedTail.code, 0, unsealedTail.out);
   assert.match(unsealedTail.out, /NOTE\s+.*not sealed by any checkpoint/);
   assert.match(unsealedTail.out, /NOTE\s+OpenTimestamps proofs .* not validated/);
-  assert.equal(run("--ledger", write("empty.json", { records: [], checkpoints: [] })).code, 1, "an empty ledger is not verified");
+  const empty = run("--ledger", write("empty.json", { records: [], checkpoints: [] }));
+  assert.equal(empty.code, 0, "an empty ledger (nothing minted yet) is not broken");
+  assert.match(empty.out, /ledger empty/);
+  assert.equal(JSON.parse(run("--ledger", write("empty2.json", []), "--json").out).ledger.empty, true);
+  const headNoRecords = run("--ledger", write("headonly.json", { records: [], checkpoints: [], head: { seq: 0, headHash: "a".repeat(64) } }));
+  assert.equal(headNoRecords.code, 2, "a head with no records behind it is broken");
+  assert.equal(run("--ledger", write("empty3.json", { records: [] }), "--record", fx.ids.hk).code, 1, "a question about a record of an empty ledger has no answer");
+  // The verify summary says what the retractions did.
+  const withSummary = run("--ledger", good);
+  assert.match(withSummary.out, /effective retractions: 1 direct, 0 by cascade, 0 ignored/);
 }
 
 console.log("ledger-cli: all checks passed");

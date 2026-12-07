@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same ref supersedes an older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +28,87 @@ jobs:
       # The suites only ever ran on a developer's machine. Functions' tests
       # import its compiled modules, which `npm run build` has just made.
       - run: npm test --workspaces --if-present
+      # No workflow may publish what the reveals export fetched.
+      - run: node scripts/check-workflows.mjs
+      # The hack-ledger switches are off: nothing in the tree may be wired to them.
+      - run: node scripts/ledger/check-wiring.mjs
+      # The "no trace of /hacks while hacksPublic is false" invariant, on every
+      # push and not only at deploy. No network: the live comparison is skipped.
+      - name: check-out (offline)
+        run: |
+          if [ -d apps/web/out ]; then
+            AC_SKIP_LIVE=1 node scripts/check-out.mjs
+          else
+            echo "apps/web/out was not produced by the build; nothing to check"
+          fi
+
+  # The ledger tools against the Firestore emulator. No credentials: the
+  # scripts refuse anything but a loopback emulator and a demo- project.
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The runner's default Java is 17; the Firestore emulator needs 21+.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci
+      - run: npm run build -w @agent-civilizations/schema -w @agent-civilizations/verify
+      - run: npm run build -w functions
+      - name: Cache the Firestore emulator jar
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: firebase-emulators-${{ runner.os }}-
+      - run: node scripts/ledger/lib.test.mjs
+      - run: node scripts/ledger/withdraw.test.mjs
+      # rules-check exercises the real firestore.rules; the dry run uses the
+      # Admin SDK and so does not.
+      - run: npx firebase emulators:exec --only firestore --project demo-ledger-dryrun "node scripts/ledger/rules-check.mjs && node scripts/ledger/dry-run.mjs"
+      - name: Keep the emulator log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firestore-debug-log
+          path: firestore-debug.log
+          if-no-files-found: ignore
+
+  # The verifier promises Node >=20, and strangers run it on whatever they have.
+  verify-node:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @agent-civilizations/schema -w @agent-civilizations/verify
+      - run: npm test -w @agent-civilizations/verify
+
+  # Its own job so a Google or registry blip does not redden `build`.
+  verify-compat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @agent-civilizations/schema -w @agent-civilizations/verify
+      - run: node scripts/ledger/verify-compat.mjs --old npm
 
   # To enable auto-deploy on merge to main, run once locally:
   #   npx firebase init hosting:github --project agent-civilizations

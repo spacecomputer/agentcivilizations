@@ -13,6 +13,12 @@ export type FieldSpec =
   | { t: "intEq"; v: number; nullable?: boolean; noReveal?: boolean }
   | { t: "hash" | "commitment" | "day" | "instant" | "fuzzy" | "subjectName"; nullable?: boolean; noReveal?: boolean };
 
+// The regexes the table's `instant` and `subjectName` types stand for, as the schema
+// writes them. The verifier builds its checks from these, never from a hand copy.
+export const INSTANT_RE_SOURCE = "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}Z$";
+export const SUBJECT_NAME_RE_SOURCE = "^(?!.* {2})[\\p{L}\\p{N}](?:[\\p{L}\\p{N} ._+\\-()']{0,58}[\\p{L}\\p{N}._+\\-()'])?$";
+export const SUBJECT_NAME_RE_FLAGS = "u";
+
 export const LEDGER_TABLE: Record<string, Record<string, FieldSpec>> = {
  "charter": {
   "/agentCountRule": {
@@ -979,7 +985,8 @@ export const LEDGER_TABLE: Record<string, Record<string, FieldSpec>> = {
     "source-retracted",
     "misclassified",
     "hoax",
-    "provenance-error"
+    "provenance-error",
+    "takedown"
    ]
   },
   "/recordedAt": {
@@ -1005,6 +1012,10 @@ export const LEDGER_TABLE: Record<string, Record<string, FieldSpec>> = {
   "/seq": {
    "t": "int",
    "min": 0
+  },
+  "/supersededBy": {
+   "t": "id",
+   "k": "any"
   }
  },
  "subject": {

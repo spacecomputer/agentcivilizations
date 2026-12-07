@@ -1,0 +1,60 @@
+{
+  "kind": "claim",
+  "body": {
+    "provenance": [
+      {
+        "field": "/verbatimC",
+        "sourceId": "example-press",
+        "use": "quote",
+        "licence": "all-rights-reserved"
+      }
+    ],
+    "refs": [],
+    "objectId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ21",
+    "subjectIds": [
+      "sj_01JZZZZZZZZZZZZZZZZZZZZZ11"
+    ],
+    "predicate": "ai-agent-unauthorized-action",
+    "scope": "incident",
+    "claimantId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ12",
+    "claimantRole": "evaluator",
+    "statedAt": "2026-08-01",
+    "autonomy": "autonomous",
+    "hedges": [
+      "not-independently-verified"
+    ],
+    "evidenceType": "model-vendor-firstparty",
+    "agentAction": {
+      "context": "test-escape",
+      "harmedParty": "third-party",
+      "outcome": "completed",
+      "actionKinds": [
+        "unauthorized-access",
+        "code-execution"
+      ],
+      "deployerId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ13",
+      "evaluatorId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ12",
+      "disclosedIncidentCount": 3
+    }
+  },
+  "reveals": [
+    {
+      "fieldPath": "/verbatimC",
+      "value": "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29"
+    },
+    {
+      "fieldPath": "/sourcesC",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-post",
+          "publishedAt": "2026-08-01"
+        }
+      ]
+    }
+  ],
+  "own": [
+    "/statedAt"
+  ],
+  "id": "cl_01JZZZZZZZZZZZZZZZZZZZZZ31"
+}

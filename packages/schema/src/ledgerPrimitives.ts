@@ -73,8 +73,16 @@ export const Commitment = z.string().regex(COMMITMENT_RE);
 // ---- dates --------------------------------------------------------------
 
 export const DAY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+/**
+ * The ONE canonical instant form: exactly three fractional digits and a Z,
+ * which is what `new Date().toISOString()` writes. FROZEN. Because every
+ * instant has one byte form and a fixed width, string order equals time
+ * order, so the verifier's monotonic `recordedAt` check can compare strings
+ * (without it "12:00:00Z" would sort after "12:00:00.500Z" although it is
+ * earlier, since "Z" > ".").
+ */
 export const INSTANT_RE =
-  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,3})?Z$/;
+  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{3}Z$/;
 /** YYYY, YYYY-MM or YYYY-MM-DD: how precisely a date is actually known. */
 export const FUZZY_PART_RE = /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/;
 
@@ -266,7 +274,8 @@ export type WithdrawalBasis = z.infer<typeof WithdrawalBasis>;
  * (functions/src/retract.ts RETRACTION_REASONS: duplicate,
  * source-retracted, misclassified, hoax) PLUS `provenance-error`, which a
  * wrong provenance item needs (retract and re-mint) and which must exist
- * before the ledger-v1 freeze. The events list itself is not touched.
+ * before the ledger-v1 freeze, and `takedown`. The events list itself is
+ * not touched.
  */
 export const LEDGER_RETRACTION_REASONS = [
   "duplicate",
@@ -274,6 +283,10 @@ export const LEDGER_RETRACTION_REASONS = [
   "misclassified",
   "hoax",
   "provenance-error",
+  // Appended before the freeze: a record removed from display on a legal or
+  // privacy request, without saying which (the neutral counterpart of the
+  // withdrawal bases). Enums are append-only after the freeze.
+  "takedown",
 ] as const;
 export const LedgerRetractionReason = z.enum(LEDGER_RETRACTION_REASONS);
 export type LedgerRetractionReason = z.infer<typeof LedgerRetractionReason>;

@@ -15,7 +15,9 @@
     "subjectKind": "model"
   },
   "reveals": [],
-  "request": {},
+  "request": {
+    "confirmSubject": "jane example"
+  },
   "expect": [
     "person-like-subject-name"
   ]

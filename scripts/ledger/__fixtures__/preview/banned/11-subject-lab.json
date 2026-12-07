@@ -1,0 +1,10 @@
+{
+  "kind": "subject",
+  "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ12",
+  "body": {
+    "name": "Fictional Lab",
+    "isNaturalPerson": false,
+    "subjectKind": "evaluator"
+  },
+  "confirmSubject": "fictional lab"
+}

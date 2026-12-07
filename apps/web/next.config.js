@@ -1,4 +1,4 @@
-const { hacksPublic } = require("./config/launch.js");
+const { hacksPublic, hacksListed } = require("./config/launch.js");
 
 // The hack-ledger pages are written as `page.hacks.tsx`. Next only treats a
 // file as a route when its extension is listed here, so while hacksPublic is
@@ -19,6 +19,9 @@ const nextConfig = {
   // switch together with the page files.
   env: {
     NEXT_PUBLIC_HACKS_PUBLIC: hacksPublic ? "1" : "",
+    // The nav link (and every other link to /hacks) depends on this, not on
+    // hacksPublic: public pages can soak unlisted.
+    NEXT_PUBLIC_HACKS_LISTED: hacksListed ? "1" : "",
     // Local preview of the hack pages from the fictional sample under
     // __fixtures__. Needs hacksPublic too, so it can never be on in a deploy
     // build, and scripts/check-out.mjs looks for the sample's values.

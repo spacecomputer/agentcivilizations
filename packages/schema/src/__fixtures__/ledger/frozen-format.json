@@ -1,0 +1,1628 @@
+{
+ "schema": "ledger-v1",
+ "kinds": [
+  "charter",
+  "hack",
+  "claim",
+  "subject",
+  "dispute",
+  "retraction",
+  "withdrawal"
+ ],
+ "idPrefixes": {
+  "charter": "ch",
+  "hack": "hk",
+  "claim": "cl",
+  "subject": "sj",
+  "dispute": "dp",
+  "retraction": "rt",
+  "withdrawal": "wd"
+ },
+ "fields": {
+  "charter": {
+   "/agentCountRule": {
+    "type": "enum",
+    "values": [
+     "agent-count-v1"
+    ]
+   },
+   "/commitScheme": {
+    "type": "enum",
+    "values": [
+     "c1"
+    ]
+   },
+   "/gradeRule": {
+    "type": "enum",
+    "values": [
+     "ai-grade-v1"
+    ]
+   },
+   "/id": {
+    "type": "id"
+   },
+   "/inclusionRule": {
+    "type": "enum",
+    "values": [
+     "ledger-inclusion-v1"
+    ]
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "charter"
+    ]
+   },
+   "/licenseLedgerSha256": {
+    "type": "hash"
+   },
+   "/licenseLedgerVersion": {
+    "type": "int"
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": []
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   }
+  },
+  "claim": {
+   "/agentAction/actionKinds/*": {
+    "type": "enum",
+    "values": [
+     "unauthorized-access",
+     "credential-use",
+     "code-execution",
+     "data-access",
+     "package-publication",
+     "social-deception",
+     "resource-abuse",
+     "destructive-change"
+    ]
+   },
+   "/agentAction/context": {
+    "type": "enum",
+    "values": [
+     "in-the-wild",
+     "test-escape",
+     "authorized-test",
+     "research-poc",
+     "unknown"
+    ]
+   },
+   "/agentAction/deployerId": {
+    "type": "id"
+   },
+   "/agentAction/disclosedIncidentCount": {
+    "type": "int"
+   },
+   "/agentAction/evaluatorId": {
+    "type": "id"
+   },
+   "/agentAction/harmedParty": {
+    "type": "enum",
+    "values": [
+     "third-party",
+     "principal",
+     "none-known"
+    ]
+   },
+   "/agentAction/outcome": {
+    "type": "enum",
+    "values": [
+     "completed",
+     "attempted",
+     "stopped-self",
+     "stopped-by-victim",
+     "stopped-by-operator",
+     "unknown"
+    ]
+   },
+   "/autonomy": {
+    "type": "enum",
+    "values": [
+     "advisory",
+     "assisted",
+     "orchestrated",
+     "autonomous",
+     "unknown"
+    ]
+   },
+   "/claimantId": {
+    "type": "id"
+   },
+   "/claimantRole": {
+    "type": "enum",
+    "values": [
+     "deployer",
+     "evaluator",
+     "victim",
+     "government",
+     "security-vendor",
+     "press",
+     "researcher",
+     "other"
+    ]
+   },
+   "/evidenceType": {
+    "type": "enum",
+    "values": [
+     "court-record",
+     "regulatory-filing",
+     "victim-statement",
+     "government-advisory",
+     "model-vendor-firstparty",
+     "security-vendor",
+     "technical-artifact",
+     "onchain-analysis",
+     "curated-database",
+     "attacker-self-claim",
+     "journalist-inference",
+     "auto-aggregator"
+    ]
+   },
+   "/hedges/*": {
+    "type": "enum",
+    "values": [
+     "statement-via-press",
+     "not-independently-verified",
+     "consistent-with-public-reporting",
+     "no-iocs-released",
+     "actor-self-reported",
+     "poc-not-itw",
+     "claimant-low-confidence",
+     "dates-disagree",
+     "victims-unnamed"
+    ]
+   },
+   "/id": {
+    "type": "id"
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "claim"
+    ]
+   },
+   "/objectId": {
+    "type": "id"
+   },
+   "/predicate": {
+    "type": "enum",
+    "values": [
+     "ai-assisted",
+     "ai-agent-unauthorized-action",
+     "ai-targeted"
+    ]
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": [
+     "/statedAt",
+     "/verbatimC"
+    ]
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/scope": {
+    "type": "enum",
+    "values": [
+     "incident",
+     "campaign"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/sourcesC": {
+    "type": "commitment"
+   },
+   "/statedAt": {
+    "type": "date"
+   },
+   "/subjectIds/*": {
+    "type": "id"
+   },
+   "/verbatimC": {
+    "type": "commitment"
+   }
+  },
+  "dispute": {
+   "/id": {
+    "type": "id"
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "dispute"
+    ]
+   },
+   "/partyId": {
+    "type": "id"
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": [
+     "/statementC"
+    ]
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/sourcesC": {
+    "type": "commitment"
+   },
+   "/statementC": {
+    "type": "commitment"
+   },
+   "/targetId": {
+    "type": "id"
+   }
+  },
+  "hack": {
+   "/campaignAnchors/attackCampaign": {
+    "type": "anchor"
+   },
+   "/campaignAnchors/cisaAdvisory": {
+    "type": "anchor"
+   },
+   "/campaignAnchors/cve/*": {
+    "type": "anchor"
+   },
+   "/campaignAnchors/ghsa": {
+    "type": "anchor"
+   },
+   "/country": {
+    "type": "enum",
+    "values": [
+     "AD",
+     "AE",
+     "AF",
+     "AG",
+     "AI",
+     "AL",
+     "AM",
+     "AO",
+     "AQ",
+     "AR",
+     "AS",
+     "AT",
+     "AU",
+     "AW",
+     "AX",
+     "AZ",
+     "BA",
+     "BB",
+     "BD",
+     "BE",
+     "BF",
+     "BG",
+     "BH",
+     "BI",
+     "BJ",
+     "BL",
+     "BM",
+     "BN",
+     "BO",
+     "BQ",
+     "BR",
+     "BS",
+     "BT",
+     "BV",
+     "BW",
+     "BY",
+     "BZ",
+     "CA",
+     "CC",
+     "CD",
+     "CF",
+     "CG",
+     "CH",
+     "CI",
+     "CK",
+     "CL",
+     "CM",
+     "CN",
+     "CO",
+     "CR",
+     "CU",
+     "CV",
+     "CW",
+     "CX",
+     "CY",
+     "CZ",
+     "DE",
+     "DJ",
+     "DK",
+     "DM",
+     "DO",
+     "DZ",
+     "EC",
+     "EE",
+     "EG",
+     "EH",
+     "ER",
+     "ES",
+     "ET",
+     "FI",
+     "FJ",
+     "FK",
+     "FM",
+     "FO",
+     "FR",
+     "GA",
+     "GB",
+     "GD",
+     "GE",
+     "GF",
+     "GG",
+     "GH",
+     "GI",
+     "GL",
+     "GM",
+     "GN",
+     "GP",
+     "GQ",
+     "GR",
+     "GS",
+     "GT",
+     "GU",
+     "GW",
+     "GY",
+     "HK",
+     "HM",
+     "HN",
+     "HR",
+     "HT",
+     "HU",
+     "ID",
+     "IE",
+     "IL",
+     "IM",
+     "IN",
+     "IO",
+     "IQ",
+     "IR",
+     "IS",
+     "IT",
+     "JE",
+     "JM",
+     "JO",
+     "JP",
+     "KE",
+     "KG",
+     "KH",
+     "KI",
+     "KM",
+     "KN",
+     "KP",
+     "KR",
+     "KW",
+     "KY",
+     "KZ",
+     "LA",
+     "LB",
+     "LC",
+     "LI",
+     "LK",
+     "LR",
+     "LS",
+     "LT",
+     "LU",
+     "LV",
+     "LY",
+     "MA",
+     "MC",
+     "MD",
+     "ME",
+     "MF",
+     "MG",
+     "MH",
+     "MK",
+     "ML",
+     "MM",
+     "MN",
+     "MO",
+     "MP",
+     "MQ",
+     "MR",
+     "MS",
+     "MT",
+     "MU",
+     "MV",
+     "MW",
+     "MX",
+     "MY",
+     "MZ",
+     "NA",
+     "NC",
+     "NE",
+     "NF",
+     "NG",
+     "NI",
+     "NL",
+     "NO",
+     "NP",
+     "NR",
+     "NU",
+     "NZ",
+     "OM",
+     "PA",
+     "PE",
+     "PF",
+     "PG",
+     "PH",
+     "PK",
+     "PL",
+     "PM",
+     "PN",
+     "PR",
+     "PS",
+     "PT",
+     "PW",
+     "PY",
+     "QA",
+     "RE",
+     "RO",
+     "RS",
+     "RU",
+     "RW",
+     "SA",
+     "SB",
+     "SC",
+     "SD",
+     "SE",
+     "SG",
+     "SH",
+     "SI",
+     "SJ",
+     "SK",
+     "SL",
+     "SM",
+     "SN",
+     "SO",
+     "SR",
+     "SS",
+     "ST",
+     "SV",
+     "SX",
+     "SY",
+     "SZ",
+     "TC",
+     "TD",
+     "TF",
+     "TG",
+     "TH",
+     "TJ",
+     "TK",
+     "TL",
+     "TM",
+     "TN",
+     "TO",
+     "TR",
+     "TT",
+     "TV",
+     "TW",
+     "TZ",
+     "UA",
+     "UG",
+     "UM",
+     "US",
+     "UY",
+     "UZ",
+     "VA",
+     "VC",
+     "VE",
+     "VG",
+     "VI",
+     "VN",
+     "VU",
+     "WF",
+     "WS",
+     "YE",
+     "YT",
+     "ZA",
+     "ZM",
+     "ZW",
+     "multi",
+     "unknown"
+    ]
+   },
+   "/firstDisclosedAt/from": {
+    "type": "date"
+   },
+   "/firstDisclosedAt/to": {
+    "type": "date"
+   },
+   "/hackType": {
+    "type": "enum",
+    "values": [
+     "intrusion",
+     "theft",
+     "extortion",
+     "destructive",
+     "espionage",
+     "supply-chain"
+    ]
+   },
+   "/id": {
+    "type": "id"
+   },
+   "/inclusionBasis/*/axis": {
+    "type": "enum",
+    "values": [
+     "M1",
+     "M2",
+     "M3",
+     "F",
+     "R",
+     "S",
+     "G"
+    ]
+   },
+   "/inclusionBasis/*/kind": {
+    "type": "enum",
+    "values": [
+     "loss-usd",
+     "theft-usd",
+     "ransom-usd",
+     "incident-cost-usd",
+     "settlement-usd",
+     "fine-usd",
+     "records-stated",
+     "records-hibp-verified",
+     "records-hibp-unverified",
+     "supply-chain-orgs",
+     "cisa-ed-compromise",
+     "cisa-ed-vulnerability",
+     "csrb-review-compromise",
+     "csrb-review-other",
+     "national-emergency",
+     "critical-incident",
+     "rescue-measure",
+     "critical-infrastructure-disruption",
+     "charge",
+     "conviction",
+     "sanction",
+     "government-attribution",
+     "regulator-penalty",
+     "enforcement-order",
+     "official-inquiry-report",
+     "regulator-breach-penalty"
+    ]
+   },
+   "/inclusionBasis/*/sourceId": {
+    "type": "id"
+   },
+   "/inclusionBasis/*/sourceIndex": {
+    "type": "int"
+   },
+   "/inclusionBasis/*/statedBy": {
+    "type": "enum",
+    "values": [
+     "court-record",
+     "regulatory-filing",
+     "victim-statement",
+     "government-advisory",
+     "model-vendor-firstparty",
+     "security-vendor",
+     "technical-artifact",
+     "onchain-analysis",
+     "curated-database",
+     "attacker-self-claim",
+     "journalist-inference",
+     "auto-aggregator"
+    ]
+   },
+   "/inclusionBasis/*/unit": {
+    "type": "enum",
+    "values": [
+     "USD",
+     "records",
+     "orgs"
+    ]
+   },
+   "/inclusionBasis/*/value": {
+    "type": "int"
+   },
+   "/inclusionBasis/*/valuedAt": {
+    "type": "date"
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "hack"
+    ]
+   },
+   "/occurred/from": {
+    "type": "date"
+   },
+   "/occurred/to": {
+    "type": "date"
+   },
+   "/partOf": {
+    "type": "id"
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": [
+     "/occurred",
+     "/firstDisclosedAt",
+     "/sector",
+     "/country",
+     "/victimClass",
+     "/campaignAnchors",
+     "/inclusionBasis",
+     "/titleC",
+     "/summaryC",
+     "/victimC"
+    ]
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/sector": {
+    "type": "enum",
+    "values": [
+     "finance",
+     "crypto",
+     "healthcare",
+     "government",
+     "energy",
+     "telecom",
+     "technology",
+     "manufacturing",
+     "automotive",
+     "retail",
+     "hospitality",
+     "education",
+     "media",
+     "transport",
+     "defence",
+     "other"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/sourcesC": {
+    "type": "commitment"
+   },
+   "/summaryC": {
+    "type": "commitment"
+   },
+   "/titleC": {
+    "type": "commitment"
+   },
+   "/victimC": {
+    "type": "commitment"
+   },
+   "/victimClass": {
+    "type": "enum",
+    "values": [
+     "organisation",
+     "government",
+     "multiple",
+     "undisclosed"
+    ]
+   }
+  },
+  "retraction": {
+   "/id": {
+    "type": "id"
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "retraction"
+    ]
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": []
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/reason": {
+    "type": "enum",
+    "values": [
+     "duplicate",
+     "source-retracted",
+     "misclassified",
+     "hoax",
+     "provenance-error",
+     "takedown"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/retracts/*": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/supersededBy": {
+    "type": "id"
+   }
+  },
+  "subject": {
+   "/id": {
+    "type": "id"
+   },
+   "/isNaturalPerson": {
+    "type": "enum",
+    "values": [
+     false
+    ]
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "subject"
+    ]
+   },
+   "/name": {
+    "type": "subjectName"
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": []
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/subjectKind": {
+    "type": "enum",
+    "values": [
+     "model",
+     "agent-harness",
+     "vendor",
+     "government-body",
+     "evaluator",
+     "threat-actor",
+     "framework"
+    ]
+   }
+  },
+  "withdrawal": {
+   "/basis": {
+    "type": "enum",
+    "values": [
+     "legal",
+     "privacy",
+     "copyright",
+     "editorial"
+    ]
+   },
+   "/id": {
+    "type": "id"
+   },
+   "/kind": {
+    "type": "enum",
+    "values": [
+     "withdrawal"
+    ]
+   },
+   "/prevHash": {
+    "type": "hash",
+    "nullable": true
+   },
+   "/provenance/*/field": {
+    "type": "enum",
+    "values": []
+   },
+   "/provenance/*/licence": {
+    "type": "enum",
+    "values": [
+     "US-PD",
+     "CC0-1.0",
+     "CC-BY-4.0",
+     "CC-BY-3.0",
+     "OGL-UK-3.0",
+     "MIT",
+     "Apache-2.0",
+     "BSD-2-Clause",
+     "MITRE-ATTACK-ToU",
+     "CC-BY-NC-4.0",
+     "CC-BY-SA-4.0",
+     "CC-BY-NC-SA-3.0",
+     "all-rights-reserved",
+     "no-licence-found"
+    ]
+   },
+   "/provenance/*/sourceId": {
+    "type": "id"
+   },
+   "/provenance/*/use": {
+    "type": "enum",
+    "values": [
+     "open-db-value",
+     "quote"
+    ]
+   },
+   "/recordedAt": {
+    "type": "date"
+   },
+   "/refs/*/eventContentHash": {
+    "type": "hash"
+   },
+   "/refs/*/eventId": {
+    "type": "id"
+   },
+   "/schema": {
+    "type": "enum",
+    "values": [
+     "ledger-v1"
+    ]
+   },
+   "/seq": {
+    "type": "int"
+   },
+   "/withdraws/*/c": {
+    "type": "commitment",
+    "noReveal": true
+   },
+   "/withdraws/*/fieldPath": {
+    "type": "enum",
+    "values": [
+     "/titleC",
+     "/summaryC",
+     "/victimC",
+     "/sourcesC",
+     "/verbatimC",
+     "/statementC"
+    ]
+   },
+   "/withdraws/*/recordId": {
+    "type": "id"
+   }
+  }
+ },
+ "regex": {
+  "instant": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}Z$",
+  "subjectName": "^(?!.* {2})[\\p{L}\\p{N}](?:[\\p{L}\\p{N} ._+\\-()']{0,58}[\\p{L}\\p{N}._+\\-()'])?$",
+  "subjectNameFlags": "u"
+ },
+ "enums": {
+  "hackTypes": [
+   "intrusion",
+   "theft",
+   "extortion",
+   "destructive",
+   "espionage",
+   "supply-chain"
+  ],
+  "sectors": [
+   "finance",
+   "crypto",
+   "healthcare",
+   "government",
+   "energy",
+   "telecom",
+   "technology",
+   "manufacturing",
+   "automotive",
+   "retail",
+   "hospitality",
+   "education",
+   "media",
+   "transport",
+   "defence",
+   "other"
+  ],
+  "victimClasses": [
+   "organisation",
+   "government",
+   "multiple",
+   "undisclosed"
+  ],
+  "countries": [
+   "AD",
+   "AE",
+   "AF",
+   "AG",
+   "AI",
+   "AL",
+   "AM",
+   "AO",
+   "AQ",
+   "AR",
+   "AS",
+   "AT",
+   "AU",
+   "AW",
+   "AX",
+   "AZ",
+   "BA",
+   "BB",
+   "BD",
+   "BE",
+   "BF",
+   "BG",
+   "BH",
+   "BI",
+   "BJ",
+   "BL",
+   "BM",
+   "BN",
+   "BO",
+   "BQ",
+   "BR",
+   "BS",
+   "BT",
+   "BV",
+   "BW",
+   "BY",
+   "BZ",
+   "CA",
+   "CC",
+   "CD",
+   "CF",
+   "CG",
+   "CH",
+   "CI",
+   "CK",
+   "CL",
+   "CM",
+   "CN",
+   "CO",
+   "CR",
+   "CU",
+   "CV",
+   "CW",
+   "CX",
+   "CY",
+   "CZ",
+   "DE",
+   "DJ",
+   "DK",
+   "DM",
+   "DO",
+   "DZ",
+   "EC",
+   "EE",
+   "EG",
+   "EH",
+   "ER",
+   "ES",
+   "ET",
+   "FI",
+   "FJ",
+   "FK",
+   "FM",
+   "FO",
+   "FR",
+   "GA",
+   "GB",
+   "GD",
+   "GE",
+   "GF",
+   "GG",
+   "GH",
+   "GI",
+   "GL",
+   "GM",
+   "GN",
+   "GP",
+   "GQ",
+   "GR",
+   "GS",
+   "GT",
+   "GU",
+   "GW",
+   "GY",
+   "HK",
+   "HM",
+   "HN",
+   "HR",
+   "HT",
+   "HU",
+   "ID",
+   "IE",
+   "IL",
+   "IM",
+   "IN",
+   "IO",
+   "IQ",
+   "IR",
+   "IS",
+   "IT",
+   "JE",
+   "JM",
+   "JO",
+   "JP",
+   "KE",
+   "KG",
+   "KH",
+   "KI",
+   "KM",
+   "KN",
+   "KP",
+   "KR",
+   "KW",
+   "KY",
+   "KZ",
+   "LA",
+   "LB",
+   "LC",
+   "LI",
+   "LK",
+   "LR",
+   "LS",
+   "LT",
+   "LU",
+   "LV",
+   "LY",
+   "MA",
+   "MC",
+   "MD",
+   "ME",
+   "MF",
+   "MG",
+   "MH",
+   "MK",
+   "ML",
+   "MM",
+   "MN",
+   "MO",
+   "MP",
+   "MQ",
+   "MR",
+   "MS",
+   "MT",
+   "MU",
+   "MV",
+   "MW",
+   "MX",
+   "MY",
+   "MZ",
+   "NA",
+   "NC",
+   "NE",
+   "NF",
+   "NG",
+   "NI",
+   "NL",
+   "NO",
+   "NP",
+   "NR",
+   "NU",
+   "NZ",
+   "OM",
+   "PA",
+   "PE",
+   "PF",
+   "PG",
+   "PH",
+   "PK",
+   "PL",
+   "PM",
+   "PN",
+   "PR",
+   "PS",
+   "PT",
+   "PW",
+   "PY",
+   "QA",
+   "RE",
+   "RO",
+   "RS",
+   "RU",
+   "RW",
+   "SA",
+   "SB",
+   "SC",
+   "SD",
+   "SE",
+   "SG",
+   "SH",
+   "SI",
+   "SJ",
+   "SK",
+   "SL",
+   "SM",
+   "SN",
+   "SO",
+   "SR",
+   "SS",
+   "ST",
+   "SV",
+   "SX",
+   "SY",
+   "SZ",
+   "TC",
+   "TD",
+   "TF",
+   "TG",
+   "TH",
+   "TJ",
+   "TK",
+   "TL",
+   "TM",
+   "TN",
+   "TO",
+   "TR",
+   "TT",
+   "TV",
+   "TW",
+   "TZ",
+   "UA",
+   "UG",
+   "UM",
+   "US",
+   "UY",
+   "UZ",
+   "VA",
+   "VC",
+   "VE",
+   "VG",
+   "VI",
+   "VN",
+   "VU",
+   "WF",
+   "WS",
+   "YE",
+   "YT",
+   "ZA",
+   "ZM",
+   "ZW",
+   "multi",
+   "unknown"
+  ],
+  "predicates": [
+   "ai-assisted",
+   "ai-agent-unauthorized-action",
+   "ai-targeted"
+  ],
+  "claimScopes": [
+   "incident",
+   "campaign"
+  ],
+  "claimantRoles": [
+   "deployer",
+   "evaluator",
+   "victim",
+   "government",
+   "security-vendor",
+   "press",
+   "researcher",
+   "other"
+  ],
+  "autonomyLevels": [
+   "advisory",
+   "assisted",
+   "orchestrated",
+   "autonomous",
+   "unknown"
+  ],
+  "hedges": [
+   "statement-via-press",
+   "not-independently-verified",
+   "consistent-with-public-reporting",
+   "no-iocs-released",
+   "actor-self-reported",
+   "poc-not-itw",
+   "claimant-low-confidence",
+   "dates-disagree",
+   "victims-unnamed"
+  ],
+  "evidenceTypes": [
+   "court-record",
+   "regulatory-filing",
+   "victim-statement",
+   "government-advisory",
+   "model-vendor-firstparty",
+   "security-vendor",
+   "technical-artifact",
+   "onchain-analysis",
+   "curated-database",
+   "attacker-self-claim",
+   "journalist-inference",
+   "auto-aggregator"
+  ],
+  "subjectKinds": [
+   "model",
+   "agent-harness",
+   "vendor",
+   "government-body",
+   "evaluator",
+   "threat-actor",
+   "framework"
+  ],
+  "withdrawalBases": [
+   "legal",
+   "privacy",
+   "copyright",
+   "editorial"
+  ],
+  "retractionReasons": [
+   "duplicate",
+   "source-retracted",
+   "misclassified",
+   "hoax",
+   "provenance-error",
+   "takedown"
+  ],
+  "inclusionAxes": [
+   "M1",
+   "M2",
+   "M3",
+   "F",
+   "R",
+   "S",
+   "G"
+  ],
+  "basisKinds": [
+   "loss-usd",
+   "theft-usd",
+   "ransom-usd",
+   "incident-cost-usd",
+   "settlement-usd",
+   "fine-usd",
+   "records-stated",
+   "records-hibp-verified",
+   "records-hibp-unverified",
+   "supply-chain-orgs",
+   "cisa-ed-compromise",
+   "cisa-ed-vulnerability",
+   "csrb-review-compromise",
+   "csrb-review-other",
+   "national-emergency",
+   "critical-incident",
+   "rescue-measure",
+   "critical-infrastructure-disruption",
+   "charge",
+   "conviction",
+   "sanction",
+   "government-attribution",
+   "regulator-penalty",
+   "enforcement-order",
+   "official-inquiry-report",
+   "regulator-breach-penalty"
+  ],
+  "basisUnits": [
+   "USD",
+   "records",
+   "orgs"
+  ],
+  "provenanceUses": [
+   "open-db-value",
+   "quote"
+  ],
+  "commitmentFields": {
+   "charter": [],
+   "hack": [
+    "/titleC",
+    "/summaryC",
+    "/victimC",
+    "/sourcesC"
+   ],
+   "claim": [
+    "/verbatimC",
+    "/sourcesC"
+   ],
+   "subject": [],
+   "dispute": [
+    "/statementC",
+    "/sourcesC"
+   ],
+   "retraction": [],
+   "withdrawal": []
+  },
+  "agentContexts": [
+   "in-the-wild",
+   "test-escape",
+   "authorized-test",
+   "research-poc",
+   "unknown"
+  ],
+  "harmedParties": [
+   "third-party",
+   "principal",
+   "none-known"
+  ],
+  "agentOutcomes": [
+   "completed",
+   "attempted",
+   "stopped-self",
+   "stopped-by-victim",
+   "stopped-by-operator",
+   "unknown"
+  ],
+  "agentActionKinds": [
+   "unauthorized-access",
+   "credential-use",
+   "code-execution",
+   "data-access",
+   "package-publication",
+   "social-deception",
+   "resource-abuse",
+   "destructive-change"
+  ]
+ },
+ "supersedingReasons": [
+  "duplicate",
+  "provenance-error"
+ ]
+}

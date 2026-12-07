@@ -41,7 +41,7 @@ import {
   type LedgerKind,
 } from "./ledgerPrimitives.js";
 import { AGENT_CONTEXTS, HARMED_PARTIES, AGENT_OUTCOMES, AGENT_ACTION_KINDS } from "./agents.js";
-import { SUBJECT_NAME_RE, PROVENANCE_USES, COMMITMENT_FIELDS } from "./ledger.js";
+import { SUBJECT_NAME_RE, hasMixedScriptToken, PROVENANCE_USES, COMMITMENT_FIELDS } from "./ledger.js";
 import { LicenceId } from "./sourcePolicy.js";
 
 export const FIELD_TYPES = [
@@ -89,7 +89,10 @@ const instant: FieldSpec = {
   check: (v) => str(v) && INSTANT_RE.test(v) && !Number.isNaN(Date.parse(v)),
 };
 const fuzzy: FieldSpec = { type: "date", check: (v) => str(v) && isFuzzyPart(v) };
-const subjectName: FieldSpec = { type: "subjectName", check: (v) => str(v) && SUBJECT_NAME_RE.test(v) && v === v.normalize("NFC") };
+const subjectName: FieldSpec = {
+  type: "subjectName",
+  check: (v) => str(v) && SUBJECT_NAME_RE.test(v) && v === v.normalize("NFC") && !hasMixedScriptToken(v),
+};
 
 /**
  * Top-level fields whose content comes from outside the register. Each
@@ -205,6 +208,7 @@ const FIELDS_BY_KIND: Record<LedgerKind, Record<string, FieldSpec>> = {
   retraction: {
     "/retracts/*": idMatching(ANY_LEDGER_ID_RE),
     "/reason": enumOf(LEDGER_RETRACTION_REASONS),
+    "/supersededBy": idMatching(ANY_LEDGER_ID_RE),
   },
   withdrawal: {
     "/withdraws/*/recordId": idMatching(ANY_LEDGER_ID_RE),

@@ -6,18 +6,23 @@
 // Next's patched fetch caches responses across builds.
 
 import { readFileSync } from "node:fs";
+import { get as httpGet } from "node:http";
 import { get as httpsGet } from "node:https";
 import { join } from "node:path";
 import { decodeFields } from "@/lib/firestore-rest";
 import type { Checkpoint, LedgerData, LedgerRec } from "@/lib/ledger-model";
 
-const BASE =
+const BASE = (
   process.env.FIRESTORE_BASE ??
-  "https://firestore.googleapis.com/v1/projects/agent-civilizations/databases/(default)/documents";
+  "https://firestore.googleapis.com/v1/projects/agent-civilizations/databases/(default)/documents"
+).replace(/\/+$/, "");
 
+// An https:// base is the real thing; an http:// base is a local Firestore
+// emulator or a test server (FIRESTORE_BASE), so the reader picks by protocol.
 function getJson(url: string): Promise<unknown> {
+  const get = url.startsWith("http://") ? httpGet : httpsGet;
   return new Promise((resolve, reject) => {
-    const req = httpsGet(url, { headers: { accept: "application/json" } }, (res) => {
+    const req = get(url, { headers: { accept: "application/json" } }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
       res.on("end", () => {

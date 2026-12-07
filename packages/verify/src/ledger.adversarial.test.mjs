@@ -209,7 +209,7 @@ await probe("the whole tail re-minted consistently from seq 5 is caught by the c
 await probe("a retraction with retracts as an ARRAY (the frozen schema shape) verifies", async () => {
   const recs = clone(fx.records);
   const prev = recs[recs.length - 1];
-  const rt = { schema: "ledger-v1", provenance: [], refs: [], id: "rt_01JY0000000000000000000055", kind: "retraction", retracts: [fx.ids.cl], reason: "provenance-error", recordedAt: "2026-12-04T08:00:00.000Z", seq: prev.seq + 1, prevHash: prev.contentHash };
+  const rt = { schema: "ledger-v1", provenance: [], refs: [], id: "rt_01JY0000000000000000000055", kind: "retraction", retracts: [fx.ids.cl], reason: "hoax", recordedAt: "2026-12-04T08:00:00.000Z", seq: prev.seq + 1, prevHash: prev.contentHash };
   await reseal(rt);
   recs.push(rt);
   const r = await verifyLedger(recs, { checkpoints: fx.checkpoints, head: { seq: rt.seq, headHash: rt.contentHash }, now: fx.now });

@@ -1,0 +1,69 @@
+{
+  "kind": "hack",
+  "body": {
+    "provenance": [],
+    "refs": [],
+    "hackType": "intrusion",
+    "occurred": {
+      "from": "2024-03"
+    },
+    "firstDisclosedAt": {
+      "from": "2024-04-02"
+    },
+    "sector": "automotive",
+    "country": "GB",
+    "victimClass": "organisation",
+    "campaignAnchors": {
+      "cisaAdvisory": "AA24-001A"
+    },
+    "inclusionBasis": [
+      {
+        "axis": "G",
+        "kind": "charge",
+        "statedBy": "court-record",
+        "sourceId": "example-gov",
+        "sourceIndex": 0
+      }
+    ]
+  },
+  "reveals": [
+    {
+      "fieldPath": "/titleC",
+      "value": "Example Corp intrusion"
+    },
+    {
+      "fieldPath": "/summaryC",
+      "value": "A fictional intrusion at a fictional automaker."
+    },
+    {
+      "fieldPath": "/victimC",
+      "value": {
+        "name": "Not named in the report"
+      }
+    },
+    {
+      "fieldPath": "/sourcesC",
+      "value": [
+        {
+          "sourceId": "example-gov",
+          "url": "https://gov.example.com/fictional-release",
+          "title": "Fictional release",
+          "publishedAt": "2024-04-02"
+        }
+      ]
+    }
+  ],
+  "own": [
+    "/occurred",
+    "/firstDisclosedAt",
+    "/sector",
+    "/country",
+    "/victimClass",
+    "/campaignAnchors",
+    "/inclusionBasis",
+    "/titleC",
+    "/summaryC",
+    "/victimC"
+  ],
+  "id": "hk_01JZZZZZZZZZZZZZZZZZZZZZ21"
+}

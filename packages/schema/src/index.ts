@@ -533,6 +533,7 @@ export * from "./ledger.js";
 export * from "./ledgerFields.js";
 export * from "./sourcePolicy.js";
 export * from "./provenance.js";
+export * from "./subjectSeed.js";
 export * from "./agents.js";
 export * from "./inclusion.js";
 export * from "./wording.js";

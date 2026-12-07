@@ -36,12 +36,13 @@ export function HackList({ initialRecords }: { initialRecords: LedgerRec[] }) {
     };
   }, []);
 
+  const retractions = useMemo(() => retractionIndex(records), [records]);
   const hacks = useMemo(
     () =>
       ofKind(records, "hack")
-        .filter((h) => !retractionIndex(records).has(h.id))
+        .filter((h) => !retractions.has(h.id))
         .sort((a, b) => fuzzyFrom(b).localeCompare(fuzzyFrom(a)) || b.seq - a.seq),
-    [records],
+    [records, retractions],
   );
   const withdrawals = useMemo(() => withdrawalIndex(records), [records]);
 
@@ -51,7 +52,7 @@ export function HackList({ initialRecords }: { initialRecords: LedgerRec[] }) {
     let cancelled = false;
     (async () => {
       const claims = ofKind(records, "claim");
-      const retracted = new Set(retractionIndex(records).keys());
+      const retracted = new Set(retractions.keys());
       const byHack = new Map<string, GradeClaim[]>();
       for (const c of claims) {
         const s = await resolveReveal(c, "/sourcesC", withdrawals);
@@ -86,7 +87,7 @@ export function HackList({ initialRecords }: { initialRecords: LedgerRec[] }) {
     return () => {
       cancelled = true;
     };
-  }, [records, withdrawals]);
+  }, [records, withdrawals, retractions]);
 
   return (
     <>

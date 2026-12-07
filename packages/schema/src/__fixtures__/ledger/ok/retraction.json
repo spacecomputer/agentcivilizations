@@ -1,5 +1,5 @@
 {
-  "description": "A retraction for a provenance error.",
+  "description": "A retraction for a provenance error, naming its replacement.",
   "kind": "retraction",
   "record": {
     "schema": "ledger-v1",
@@ -13,7 +13,8 @@
     "retracts": [
       "cl_01JZZZZZZZZZZZZZZZZZZZZZ01"
     ],
-    "reason": "provenance-error"
+    "reason": "provenance-error",
+    "supersededBy": "cl_01JZZZZZZZZZZZZZZZZZZZZZ02"
   },
   "reveals": [],
   "request": {},

@@ -30,6 +30,7 @@ import {
   ofKind,
   registrableDomain,
   retractionIndex,
+  type RetractionInfo,
   sealedDayFor,
   sliceForHack,
   str,
@@ -98,7 +99,7 @@ function ClaimItem({
   hack: LedgerRec;
   names: Map<string, string>;
   withdrawals: Map<string, Withdrawn>;
-  retracted?: { date: string; reason: string };
+  retracted?: RetractionInfo;
   disputed: boolean;
 }) {
   const quote = useReveal(claim, "/verbatimC", withdrawals);
@@ -145,7 +146,8 @@ function ClaimItem({
       </div>
       {retracted && (
         <p className="panel superseded" role="note">
-          Retracted on <span className="mono">{retracted.date}</span> (
+          {retracted.via === "direct" ? "Retracted" : retracted.via === "hack" ? "Retracted because its hack was retracted" : "Retracted because a subject it names was retracted"}{" "}
+          on <span className="mono">{retracted.date}</span> (
           <span className="mono">{humanSlug(retracted.reason)}</span>). It stays on the record, unedited.
         </p>
       )}
@@ -182,17 +184,25 @@ function DisputeItem({
   dispute,
   names,
   withdrawals,
+  retracted,
 }: {
   dispute: LedgerRec;
   names: Map<string, string>;
   withdrawals: Map<string, Withdrawn>;
+  retracted?: RetractionInfo;
 }) {
   const stmt = useReveal(dispute, "/statementC", withdrawals);
   const src = useReveal(dispute, "/sourcesC", withdrawals);
   const text = stmt?.phase === "verified" && typeof stmt.value === "string" ? stmt.value : null;
   const link = src?.phase === "verified" ? asSources(src.value)[0] : undefined;
   return (
-    <li className="hack-claim" id={dispute.id}>
+    <li className={`hack-claim${retracted ? " retracted" : ""}`} id={dispute.id}>
+      {retracted && (
+        <p className="panel superseded" role="note">
+          A response was retracted on <span className="mono">{retracted.date}</span> (
+          <span className="mono">{humanSlug(retracted.reason)}</span>). It stays on the record, unedited, and is not hidden.
+        </p>
+      )}
       <p>
         {disputeLine({
           party: names.get(str(dispute, "partyId")) ?? "A named party",
@@ -452,7 +462,7 @@ export function HackDetail({
           <h3>Disputes</h3>
           <ul className="hack-claims">
             {disputes.map((d) => (
-              <DisputeItem key={d.id} dispute={d} names={names} withdrawals={withdrawals} />
+              <DisputeItem key={d.id} dispute={d} names={names} withdrawals={withdrawals} retracted={retractions.get(d.id)} />
             ))}
           </ul>
         </>

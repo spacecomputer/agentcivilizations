@@ -33,8 +33,9 @@ import {
 } from "@agent-civilizations/verify";
 import {
   checkMintable,
-  foldSubjectName,
+  subjectSkeleton,
   parseLedgerBody,
+  INSTANT_RE,
   COMMITMENT_FIELDS,
   MintViolationError,
   type MintRequest,
@@ -84,14 +85,15 @@ export interface MintOptions {
   /** The owner has looked at a person-like name and says it is not a natural person. */
   confirmNotPerson?: boolean;
   /**
-   * The owner has looked at a subject's name and says it is not a victim or
-   * any party that has not chosen to be named. A subject name is permanent
-   * clear text and can never be withdrawn, so organisation-like subjects
-   * (vendor, government-body, evaluator, threat-actor) need this unless the
-   * name is on `subjectAllowlist`.
+   * The owner typed the subject's name back, as foldSubjectName(name). A
+   * subject name is permanent clear text and can never be withdrawn, so every
+   * subject that is not on the reviewed seed list or `subjectAllowlist` needs
+   * this, and it approves that one name only.
    */
+  confirmSubject?: string;
+  /** @deprecated Ignored by the mint (a bare boolean approved any name). Use confirmSubject. */
   confirmNotVictim?: boolean;
-  /** Reviewed subject names that need no confirmNotVictim (compared folded). */
+  /** Reviewed subject names that need no confirmSubject (compared folded). */
   subjectAllowlist?: readonly string[];
   /**
    * Accept RevealSpec.salt. Tests and replays only, and only together with
@@ -224,6 +226,7 @@ function referencedIds(kind: LedgerKind, rec: Record<string, unknown>): { id: st
       break;
     case "retraction":
       addAll(rec.retracts, null);
+      add(rec.supersededBy, null);
       break;
     case "withdrawal":
       if (Array.isArray(rec.withdraws)) {
@@ -390,6 +393,12 @@ export async function mintRecord(
     // A clock that stepped backwards must not make recordedAt go backwards.
     let recordedAt = t.toISOString();
     if (last && last.recordedAt > recordedAt) recordedAt = last.recordedAt;
+    // The hashed format has exactly one spelling of an instant (three digits of
+    // milliseconds). A stored tip in any other spelling would be copied by the
+    // clamp above, so check the final value, not the clock's.
+    if (!INSTANT_RE.test(recordedAt)) {
+      throw new LedgerError("clock", "recordedAt is not YYYY-MM-DDTHH:MM:SS.mmmZ; refusing to extend a ledger whose last record is dated otherwise");
+    }
     if (Date.parse(recordedAt) > server.getTime() + MAX_CLOCK_AHEAD_MS) {
       throw new LedgerError("clock", "the ledger's last record is dated in the future; refusing to extend it");
     }
@@ -426,6 +435,58 @@ export async function mintRecord(
       if (target.kind === "charter") throw new LedgerError("reference", "the charter cannot be referenced");
       if (r.want && target.kind !== r.want) throw new LedgerError("reference", `${r.id} is not a ${r.want}`);
     }
+    // Retractions are monotonic and permanent (see decision D4), so the mint
+    // refuses semantic misuse. "Directly retracted" is read from the chain here.
+    const needsRetracted = kind === "retraction" || kind === "claim" || kind === "hack";
+    const retracted = new Set<string>();
+    if (needsRetracted) {
+      const rts = await txn.get(db.collection(LEDGER).where("kind", "==", "retraction"));
+      for (const d of rts.docs) {
+        const ids = (d.data() as { retracts?: unknown }).retracts;
+        if (Array.isArray(ids)) for (const x of ids) if (typeof x === "string") retracted.add(x);
+      }
+    }
+    const refuseRetracted = (rid: unknown, what: string) => {
+      if (typeof rid === "string" && retracted.has(rid)) throw new LedgerError("reference", `${what} ${rid} is retracted`);
+    };
+    if (kind === "retraction") {
+      const retracts = (record.retracts as string[]) ?? [];
+      for (const r of refs) {
+        const target = targets.get(r.id);
+        if (r.id === record.supersededBy && !retracts.includes(r.id)) {
+          // The replacement is an earlier record of the same kind as the one it replaces.
+          const old = targets.get(retracts[0]);
+          if (target && old && target.kind !== old.kind) {
+            throw new LedgerError("reference", `supersededBy ${r.id} is a ${target.kind}, not a ${old.kind}`);
+          }
+          refuseRetracted(r.id, "the replacement");
+          continue;
+        }
+        if (target && (target.kind === "retraction" || target.kind === "withdrawal")) {
+          throw new LedgerError("reference", `${r.id} is a ${target.kind}; a ${target.kind} cannot be retracted`);
+        }
+        if (retracted.has(r.id)) throw new LedgerError("reference", `${r.id} is already retracted; the first retraction stands`);
+      }
+    } else if (kind === "claim") {
+      refuseRetracted(record.objectId, "the hack");
+      const action = (record.agentAction ?? {}) as Record<string, unknown>;
+      const named = [
+        ...(Array.isArray(record.subjectIds) ? (record.subjectIds as unknown[]) : []),
+        record.claimantId,
+        action.deployerId,
+        action.evaluatorId,
+      ];
+      for (const sid of named) refuseRetracted(sid, "the subject");
+    } else if (kind === "hack") {
+      refuseRetracted(record.partOf, "the hack");
+    } else if (kind === "dispute") {
+      // A dispute may stand against a retracted record, but only against a
+      // claim, a hack or another dispute: the rest are not assertions.
+      const t = targets.get(String(record.targetId));
+      if (t && (t.kind === "subject" || t.kind === "retraction" || t.kind === "withdrawal")) {
+        throw new LedgerError("reference", `a ${t.kind} cannot be disputed`);
+      }
+    }
     if (kind === "withdrawal") {
       for (const w of record.withdraws as { recordId: string; fieldPath: string; c: string }[]) {
         const target = targets.get(w.recordId);
@@ -442,14 +503,15 @@ export async function mintRecord(
       if (!used.empty) throw new LedgerError("bad-input", "a salt is already used by an existing reveal");
     }
 
-    // Subject names are permanent clear text: no look-alike twins.
+    // Subject names are permanent clear text: no look-alike twins. Retracted
+    // subjects are still on the chain, so they still block their name.
     if (kind === "subject" && typeof record.name === "string") {
-      const mine = foldSubjectName(record.name);
+      const mine = subjectSkeleton(record.name);
       const others = await txn.get(db.collection(LEDGER).where("kind", "==", "subject"));
       for (const d of others.docs) {
         const n = (d.data() as { name?: unknown }).name;
-        if (typeof n === "string" && foldSubjectName(n) === mine) {
-          throw new LedgerError("bad-input", "a subject with this name (ignoring case, spacing and compatibility forms) already exists");
+        if (typeof n === "string" && subjectSkeleton(n) === mine) {
+          throw new LedgerError("bad-input", "a subject with this name (ignoring case, spacing, punctuation and compatibility forms) already exists");
         }
       }
     }
@@ -464,6 +526,7 @@ export async function mintRecord(
     const request: MintRequest = {
       own: opts.own,
       confirmNotPerson: opts.confirmNotPerson,
+      confirmSubject: opts.confirmSubject,
       confirmNotVictim: opts.confirmNotVictim,
       subjectAllowlist: opts.subjectAllowlist,
       policy: opts.policy,

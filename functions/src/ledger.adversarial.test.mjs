@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { mintRecord, sealLedgerDay, sealLedgerPending, handleLedgerRead, inSealWindow, LedgerError } from "../lib-modules/ledger.js";
 import { verifyLedger, checkReveals } from "@agent-civilizations/verify";
+import { foldSubjectName } from "@agent-civilizations/schema";
 import { fakeFirestore } from "./__fixtures__/fakeFirestore.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,7 +25,9 @@ const nowFn = () => new Date(clockMs);
 const advance = (min = 1) => (clockMs += min * 60_000);
 const mint = async (db, kind, body, reveals = [], opts = {}) => {
   advance();
-  return mintRecord(kind, body, reveals, { db, now: nowFn, policy, ...opts });
+  const o = { db, now: nowFn, policy, ...opts };
+  if (kind === "subject" && !("confirmSubject" in opts) && typeof body.name === "string") o.confirmSubject = foldSubjectName(body.name);
+  return mintRecord(kind, body, reveals, o);
 };
 const ENVELOPE = ["schema", "id", "kind", "recordedAt", "seq", "prevHash"];
 function fromFixture(name, overrides = {}) {
@@ -72,7 +75,7 @@ await probe("12 concurrent mints give one unbroken chain (no fork, no gap)", asy
   setClock("2026-12-01T10:00:00.000Z");
   await genesis(db);
   const t0 = clockMs;
-  await Promise.all(Array.from({ length: 12 }, (_, i) => mintRecord("subject", subj(`Fictional Model ${i}`), [], { db, now: () => new Date(t0 + 60_000 + i * 1000), policy })));
+  await Promise.all(Array.from({ length: 12 }, (_, i) => mintRecord("subject", subj(`Fictional Model ${i}`), [], { db, now: () => new Date(t0 + 60_000 + i * 1000), policy, confirmSubject: foldSubjectName(`Fictional Model ${i}`) })));
   const recs = bySeq(await dump(db, "ledger"));
   assert.equal(recs.length, 13);
   recs.forEach((r, i) => assert.equal(r.seq, i, `seq gap at ${i}`));

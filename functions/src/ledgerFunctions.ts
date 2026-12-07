@@ -19,6 +19,52 @@ import {
   upgradeLedgerProofs,
 } from "./ledger.js";
 
+export interface SealRunDeps {
+  db?: FirebaseFirestore.Firestore;
+  now?: () => Date;
+  seal?: () => Promise<string[]>;
+  anchor?: (day: string) => Promise<void>;
+  stampMissing?: () => Promise<unknown>;
+}
+
+/**
+ * The body of nightlyLedgerSeal. Records its outcome in ledgerRuns/last (not
+ * a ledger write) so the health route can say a seal failed, then rethrows so
+ * the scheduler also sees the failure. Stamp failures are not seal failures:
+ * they are retried tomorrow and surface as ots-missing if they persist.
+ */
+export async function runNightlyLedgerSeal(deps: SealRunDeps = {}): Promise<void> {
+  const db = deps.db ?? getFirestore();
+  const run: { at: string; sealed: string[]; otsFailed: string[]; error?: string } = {
+    at: (deps.now ? deps.now() : new Date()).toISOString(),
+    sealed: [],
+    otsFailed: [],
+  };
+  try {
+    run.sealed = await (deps.seal ?? sealLedgerPending)();
+    console.log("ledger sealed", run.sealed);
+    for (const day of run.sealed) {
+      try {
+        await (deps.anchor ?? anchorLedgerCheckpoint)(day);
+      } catch (err) {
+        run.otsFailed.push(day);
+        console.warn("ledger ots anchor failed", day, err);
+      }
+    }
+    try {
+      console.log("ledger ots retry", await (deps.stampMissing ?? stampMissingLedger)());
+    } catch (err) {
+      console.warn("ledger ots retry failed", err);
+    }
+  } catch (err) {
+    run.error = String((err as Error)?.message ?? err).slice(0, 300);
+    console.error("LEDGER SEAL FAILED", run.error);
+    await db.collection("ledgerRuns").doc("last").set(run);
+    throw err;
+  }
+  await db.collection("ledgerRuns").doc("last").set(run);
+}
+
 export function buildLedgerFunctions() {
   // Public, read-only. Serves record, checkpoint and proof JSON, never a
   // reveal: the browser reads ledgerReveals/{hex} from Firestore directly.
@@ -51,20 +97,7 @@ export function buildLedgerFunctions() {
   const nightlyLedgerSeal = onSchedule(
     { schedule: "25 0 * * *", timeZone: "UTC", timeoutSeconds: 300 },
     async () => {
-      const sealed = await sealLedgerPending();
-      console.log("ledger sealed", sealed);
-      for (const day of sealed) {
-        try {
-          await anchorLedgerCheckpoint(day);
-        } catch (err) {
-          console.warn("ledger ots anchor failed", day, err);
-        }
-      }
-      try {
-        console.log("ledger ots retry", await stampMissingLedger());
-      } catch (err) {
-        console.warn("ledger ots retry failed", err);
-      }
+      await runNightlyLedgerSeal();
     },
   );
 

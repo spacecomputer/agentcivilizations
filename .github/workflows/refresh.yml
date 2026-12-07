@@ -52,6 +52,23 @@ jobs:
 
       - run: npm ci
 
+      # While hacksPublic is true the build must be proved free of every
+      # revealed value, and the public endpoints do not allow listing
+      # ledgerReveals, so scripts/check-out.mjs needs an Admin-SDK export of
+      # them (AC_REVEALS_FILE) or it fails closed. Read-only. The export is
+      # cleartext: it stays in RUNNER_TEMP, outside the repository, and no
+      # step after it may upload anything (scripts/check-workflows.mjs
+      # enforces that).
+      - name: Is the hack ledger public?
+        id: hacks
+        run: echo "public=$(node -e 'process.stdout.write(String(require("./apps/web/config/launch.js").hacksPublic))')" >> "$GITHUB_OUTPUT"
+
+      - name: Export the reveals for the leak check
+        if: steps.hacks.outputs.public == 'true'
+        run: |
+          node scripts/ledger/export.mjs --out "$RUNNER_TEMP/ledger-export" --project agent-civilizations
+          echo "AC_REVEALS_FILE=$RUNNER_TEMP/ledger-export/reveals.json" >> "$GITHUB_ENV"
+
       # The deploy runs firebase.json's hosting predeploy hooks: build the
       # schema, build the site (which reads the register over the public
       # REST endpoints, so it sees exactly what a reader sees), then

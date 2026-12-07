@@ -1,0 +1,67 @@
+# Nightly integrity check of the hack ledger, from a machine that is not ours.
+#
+# Runs the workspace build of the verifier against the public production
+# endpoints (no credentials: it reads only what any visitor can read), then
+# looks at the health alerts. After verify@0.2.0 is published, switch the
+# verify step to `npx @agent-civilizations/verify --ledger` so this is what a
+# stranger runs.
+#
+#   00:25 UTC  the ledger is sealed for the previous day
+#   03:40 UTC  this
+name: Ledger verify
+
+on:
+  schedule:
+    - cron: "40 3 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: ledger-verify
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @agent-civilizations/schema -w @agent-civilizations/verify
+
+      - name: Verify the ledger
+        run: |
+          set +e
+          node packages/verify/dist/cli.js --ledger > ledger.out 2>&1
+          code=$?
+          cat ledger.out
+          if grep -q "ledger empty" ledger.out; then
+            echo "::notice::The ledger is empty; nothing to verify yet. Skipping."
+            exit 0
+          fi
+          exit $code
+
+      - name: Verify the events register root from two days ago
+        run: node packages/verify/dist/cli.js --root="$(date -u -d '2 days ago' +%F)"
+
+      - name: Check the health alerts
+        run: |
+          curl -sS --max-time 30 -o health.json -w "health.json: HTTP %{http_code}\n" https://agentcivilizations.org/api/health.json || true
+          node -e '
+            const fs = require("fs");
+            let h;
+            try { h = JSON.parse(fs.readFileSync("health.json", "utf8")); }
+            catch { console.log("::error::/api/health.json did not return JSON"); process.exit(1); }
+            const alerts = Array.isArray(h.alerts) ? h.alerts : [];
+            if (!Array.isArray(h.alerts)) console.log("::notice::health.json has no alerts array yet");
+            for (const a of alerts) console.log(`${a.level ?? "?"}: ${a.code ?? a.message ?? JSON.stringify(a)}`);
+            const bad = alerts.filter((a) => a.level === "error");
+            if (bad.length) { console.log(`::error::${bad.length} error-level health alert(s)`); process.exit(1); }
+            console.log("health: no error-level alerts");
+          '
