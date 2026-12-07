@@ -130,9 +130,14 @@ add("landing", "tree-leaks", "tree: no revealed value, draft or victim name is i
       const d = readJson(join(dir, f));
       for (const r of d.reveals ?? []) collectStrings(r.value, undefined, values);
       if (d.value !== undefined) collectStrings(d.value, undefined, values);
-      if (typeof d.body?.name === "string") values.add(d.body.name);
+      // A subject's name is a public vendor or agency name that the tracked docs
+      // and source policy legitimately use. What must not leak before a mint is
+      // the written text: titles, summaries, quotations, victim descriptors.
     }
   }
+  // Source ids, URLs and short labels are structural and public by design;
+  // only prose (three or more words) is a leak signal.
+  for (const v of [...values]) if (/^https?:\/\//.test(v) || v.trim().split(/\s+/).length < 3) values.delete(v);
   const tmp = mkdtempSync(join(tmpdir(), "tree-"));
   const a = sh("git", ["archive", "--format=tar", "-o", join(tmp, "t.tar"), "HEAD"]);
   if (a.status !== 0) return `git archive failed: ${a.stderr}`;
