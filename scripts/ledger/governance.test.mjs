@@ -12,20 +12,31 @@ import { PLACEHOLDER, byteProblem, stamp, tagCommand, validDate } from "./govern
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 const CLI = join(HERE, "governance.mjs");
-const real = readFileSync(join(REPO, "LICENSE-LEDGER"));
+const committed = readFileSync(join(REPO, "LICENSE-LEDGER"));
+// Before the governance commit the file holds the placeholder; after it, a stamped date.
+// Either way the tests below run against the unstamped form.
+const STAMPED = /Version 1\. Effective: \d{4}-\d{2}-\d{2}/;
+const isStamped = STAMPED.test(committed.toString("utf8"));
+const real = isStamped ? Buffer.from(committed.toString("utf8").replace(STAMPED, PLACEHOLDER)) : committed;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const cli = (root, ...a) => spawnSync(process.execPath, [CLI, "--root", root, ...a], { encoding: "utf8" });
 const fresh = () => {
   const root = mkdtempSync(join(tmpdir(), "gov-"));
   mkdirSync(join(root, "scripts/ledger"), { recursive: true });
-  cpSync(join(REPO, "LICENSE-LEDGER"), join(root, "LICENSE-LEDGER"));
+  writeFileSync(join(root, "LICENSE-LEDGER"), real);
   return root;
 };
 
-// The committed tip still holds the placeholder, exactly once, and is byte-clean.
-assert.equal(real.toString("utf8").split(PLACEHOLDER).length - 1, 1, "committed LICENSE-LEDGER must hold the placeholder once");
+// The unstamped form holds the placeholder exactly once, and is byte-clean.
+assert.equal(real.toString("utf8").split(PLACEHOLDER).length - 1, 1, "LICENSE-LEDGER must hold the placeholder once (before stamping)");
 assert.equal(byteProblem(real.toString("utf8")), null);
-assert.equal(existsSync(join(REPO, "scripts/ledger/license-ledger.sha256")), false, "no pin file before the governance commit");
+const PIN = join(REPO, "scripts/ledger/license-ledger.sha256");
+if (isStamped) {
+  assert.ok(existsSync(PIN), "a stamped LICENSE-LEDGER needs its pin file");
+  assert.equal(readFileSync(PIN, "utf8").trim(), `${sha(committed)}  LICENSE-LEDGER`, "the pin is the hash of the committed bytes");
+} else {
+  assert.equal(existsSync(PIN), false, "no pin file before the governance commit");
+}
 
 // Dates.
 for (const ok of ["2026-12-10", "2028-02-29"]) assert.ok(validDate(ok));
