@@ -62,6 +62,8 @@ export interface Health {
   lastEntryRecordedAt: string | null;
   minutesSinceEntry: number | null;
   lastSealedDay: string | null;
+  /** When the nightly backup last finished. Informational: it does not change the status. */
+  lastBackupAt: string | null;
   /** Over the last CLASSIFIER_STALE_MINUTES: put to the models, and judged by none. */
   windowConsidered: number;
   windowUnclassified: number;
@@ -133,11 +135,13 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
   const now = nowIso ? Date.parse(nowIso) : Date.now();
   const checkedAt = new Date(now).toISOString();
 
-  const [runsSnap, eventSnap, rootSnap] = await Promise.all([
+  const [runsSnap, eventSnap, rootSnap, backupSnap] = await Promise.all([
     db.collection("scanRuns").orderBy("startedAt", "desc").limit(20).get(),
     db.collection("events").orderBy("recordedAt", "desc").limit(1).get(),
     db.collection("roots").orderBy("id", "desc").limit(1).get(),
+    db.collection("backups").doc("last").get(),
   ]);
+  const lastBackupAt = backupSnap.exists ? ((backupSnap.data() as { finishedAt?: string }).finishedAt ?? null) : null;
 
   const runs = runsSnap.docs.map((d) => d.data() as Record<string, unknown>);
   const finished = runs.filter((r) => typeof r.finishedAt === "string");
@@ -235,6 +239,7 @@ export async function buildHealth(nowIso?: string): Promise<Health> {
     lastEntryRecordedAt,
     minutesSinceEntry,
     lastSealedDay,
+    lastBackupAt,
     windowConsidered: win.considered,
     windowUnclassified: win.unclassified,
     unclassifiedFraction,

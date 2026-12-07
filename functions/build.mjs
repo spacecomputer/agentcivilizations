@@ -16,6 +16,7 @@ await build({
     "firebase-admin/*",
     "firebase-functions",
     "firebase-functions/*",
+    "@google-cloud/firestore",
     "fast-xml-parser",
     "ulid",
     "zod",

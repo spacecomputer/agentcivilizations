@@ -14,6 +14,7 @@ import { buildAtomFeed, buildSitemap } from "./feeds.js";
 import { regenerateStaleSummaries } from "./summarize.js";
 import { anchorDailyRoot, stampMissing, upgradeAllPendingProofs } from "./opentimestamps.js";
 import { runOrigins } from "./origins.js";
+import { runBackup } from "./backup.js";
 
 initializeApp();
 setGlobalOptions({ region: "us-central1", maxInstances: 5 });
@@ -282,6 +283,16 @@ export const nightlyRoot = onSchedule(
     } catch (err) {
       console.warn("ots retry failed", err);
     }
+  },
+);
+
+// Nightly backup to a bucket kept for a year (backup.ts says what is left out
+// and why). 02:30 UTC, after the 00:15 root and its retries.
+export const nightlyBackup = onSchedule(
+  { schedule: "30 2 * * *", timeZone: "UTC", timeoutSeconds: 540, memory: "256MiB" },
+  async () => {
+    const r = await runBackup();
+    console.log("backup done", JSON.stringify(r));
   },
 );
 

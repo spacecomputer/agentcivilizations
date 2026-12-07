@@ -7,13 +7,14 @@
   "main": "lib/index.js",
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json && node build.mjs && tsc -p tsconfig.test.json",
-    "test": "node src/fingerprint.test.mjs && node src/corroborate.test.mjs && node src/origins.test.mjs && node src/retract.test.mjs && node src/tiers.test.mjs && node src/classify.test.mjs && node src/health.test.mjs && node src/ingest.test.mjs && node src/arxiv.test.mjs && node src/routes.test.mjs && node src/backlog.test.mjs && node src/figures.test.mjs && node src/roots.test.mjs",
+    "test": "node src/fingerprint.test.mjs && node src/corroborate.test.mjs && node src/origins.test.mjs && node src/retract.test.mjs && node src/tiers.test.mjs && node src/classify.test.mjs && node src/health.test.mjs && node src/ingest.test.mjs && node src/arxiv.test.mjs && node src/routes.test.mjs && node src/backlog.test.mjs && node src/figures.test.mjs && node src/roots.test.mjs && node src/backup.test.mjs",
     "lint": "tsc --noEmit",
     "serve": "npm run build && firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^7.11.0",
     "fast-xml-parser": "^4.3.0",
     "firebase-admin": "^12.1.0",
     "firebase-functions": "^5.0.0",
