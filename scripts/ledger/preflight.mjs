@@ -86,7 +86,7 @@ const bearer = () => {
   return (token = r.stdout.trim());
 };
 const api = async (url, init = {}) => {
-  const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${bearer()}`, ...(init.headers ?? {}) } });
+  const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${bearer()}`, "x-goog-user-project": PROJECT, ...(init.headers ?? {}) } });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
 };
@@ -279,7 +279,12 @@ add("mint", "license-file", "LICENSE-LEDGER: dated, byte-clean, and its hash pin
 });
 add("mint", "license-tag", "LICENSE-LEDGER: tag license-ledger-v1 is annotated, signed, on this text, and pushed", () => {
   if (git("cat-file", "-t", "refs/tags/license-ledger-v1").stdout.trim() !== "tag") return "license-ledger-v1 is missing or is a lightweight tag (use git tag -s)";
-  if (git("tag", "-v", "license-ledger-v1").status !== 0) return "the tag signature does not verify";
+  // An SSH-signed tag needs git 2.34+ and a file naming the keys you trust (private/gate/allowed_signers:
+  // "<email> ssh-ed25519 <key>"). A GPG-signed tag verifies against your keyring and needs neither.
+  const signers = join(GATE, "allowed_signers");
+  const modern = existsSync("/usr/bin/git") ? "/usr/bin/git" : "git";
+  const tv = sh(modern, [...(existsSync(signers) ? ["-c", `gpg.ssh.allowedSignersFile=${signers}`] : []), "tag", "-v", "license-ledger-v1"]);
+  if (tv.status !== 0) return `the tag signature does not verify (${(tv.stderr || "").trim().split("\n").pop()})`;
   if (git("rev-parse", "license-ledger-v1^{}:LICENSE-LEDGER").stdout.trim() !== git("hash-object", "LICENSE-LEDGER").stdout.trim()) return "the tagged LICENSE-LEDGER is not the file in the tree";
   const remote = git("ls-remote", "origin", "refs/tags/license-ledger-v1").stdout.split("\t")[0];
   return remote === git("rev-parse", "refs/tags/license-ledger-v1").stdout.trim() ? true : "the tag is not on origin (or is a different tag there)";
