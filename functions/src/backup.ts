@@ -52,10 +52,14 @@ export interface BackupResult {
  * in `backups/last` (private: the rules deny reads of unlisted collections).
  */
 export async function runBackup(now: Date = new Date()): Promise<BackupResult> {
-  const [{ getFirestore }, { v1 }] = await Promise.all([
+  const [{ getFirestore }, gcf] = await Promise.all([
     import("firebase-admin/firestore"),
     import("@google-cloud/firestore"),
   ]);
+  // A CommonJS package loaded from ESM: the named export is not always
+  // detected, so fall back to the default export's property.
+  const v1 = gcf.v1 ?? (gcf as unknown as { default: typeof gcf }).default?.v1;
+  if (!v1) throw new Error("backup: @google-cloud/firestore has no v1 admin client");
   const db = getFirestore();
   const project = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
   if (!project) throw new Error("backup: no project id in the environment");
