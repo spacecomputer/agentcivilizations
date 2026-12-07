@@ -266,6 +266,27 @@ add("live", "smoke", "smoke: every public route and query the web client uses an
 
 // ----- mint: the legal gate. Nothing below can be satisfied by code; each is evidence on disk.
 const readGate = (f) => readFileSync(join(GATE, f), "utf8");
+
+// An OWNER WAIVER stands in for counsel's answers and the mailboxes for the mint phase only. It is the
+// owner saying, in their own words and dated, that they are going ahead without them; it is not evidence
+// that either exists. The public phase never accepts it (pages promise a reply address and a takedown
+// route). Every use is printed as WAIVED and recorded in the stamp.
+//   private/gate/waiver.md:   Waived: counsel, mailboxes      By: <name>      Date: YYYY-MM-DD
+//   followed by at least 60 characters of your own statement of what you are accepting.
+const WAIVABLE = new Set(["counsel", "mailboxes"]);
+const WAIVED = [];
+function waiverFor(key) {
+  if (args.phase !== "mint" || !WAIVABLE.has(key)) return null;
+  let t;
+  try { t = readGate("waiver.md"); } catch { return null; }
+  const list = /^Waived:\s*(.+)$/im.exec(t)?.[1]?.split(/[,\s]+/).filter(Boolean) ?? [];
+  const by = /^By:\s*(\S.*)$/im.exec(t)?.[1];
+  const date = /^Date:\s*(\d{4}-\d{2}-\d{2})/im.exec(t)?.[1];
+  const body = t.split("\n").filter((l) => !/^(Waived|By|Date):/i.test(l)).join(" ").replace(/\s+/g, " ").trim();
+  if (!list.includes(key) || !by || !date || days(date, today()) > 14 || body.length < 60) return null;
+  WAIVED.push(`${key} (by ${by}, ${date})`);
+  return true;
+}
 add("mint", "license-file", "LICENSE-LEDGER: dated, byte-clean, and its hash pinned", () => {
   const raw = readFileSync(join(ROOT, "LICENSE-LEDGER"));
   const text = raw.toString("utf8");
@@ -314,6 +335,7 @@ add("mint", "source-policy", "source policy: every usable row re-read after the 
   return bad.length ? bad.join("; ") : true;
 });
 add("mint", "counsel", "counsel: written answers Q1..Q10 are on file", () => {
+  if (waiverFor("counsel")) return true;
   const t = readGate("counsel-answers.md");
   if (!/^Received: \d{4}-\d{2}-\d{2}/m.test(t) || !/^From: \S+/m.test(t)) return "needs `Received: YYYY-MM-DD` and `From: <firm>` lines";
   if (/\b(TODO|TBD|PENDING)\b/i.test(t)) return "contains TODO/TBD/PENDING";
@@ -350,6 +372,7 @@ add("mint", "wording", "wording: the deletion claims carry the withdrawal carve-
   return miss.length ? `no mention of withdrawal in: ${miss.join(", ")}` : true;
 });
 add("mint", "mailboxes", "mailboxes: legal@ and privacy@ have MX records and a dated outside-account test", async () => {
+  if (waiverFor("mailboxes")) return true;
   if (!(await resolveMx("agentcivilizations.org").catch(() => [])).length) return "no MX records for agentcivilizations.org";
   const m = readJson(join(GATE, "mailbox-test.json")); // {legal:{testedAt,from}, privacy:{testedAt,from}}
   for (const k of ["legal", "privacy"]) if (!m[k]?.from || !m[k]?.testedAt || days(m[k].testedAt, today()) > MAX_AGE_DAYS.mailbox) return `${k}@ has no test from an outside account in the last ${MAX_AGE_DAYS.mailbox} days`;
@@ -443,10 +466,11 @@ async function main() {
   const ok = fails.length === 0 && (skips.length === 0 || (args.offline && !args.quick));
   if (args.json) console.log(JSON.stringify({ phase: args.phase, ok, results }, null, 2));
   else console.log(`\n${ok ? "PREFLIGHT PASSED" : "PREFLIGHT FAILED"} (${args.phase}): ${results.length - fails.length - skips.length} passed, ${fails.length} failed, ${skips.length} skipped`);
+  if (WAIVED.length && !args.json) console.log(`WAIVED by the owner, not satisfied: ${WAIVED.join("; ")}`);
   const stampable = ok && !args.quick && !args.offline && !args.only && !args.repo;
   if (stampable) {
     mkdirSync(GATE, { recursive: true });
-    writeFileSync(join(GATE, `preflight-${args.phase}.json`), JSON.stringify({ phase: args.phase, at: new Date().toISOString(), head: git("rev-parse", "HEAD").stdout.trim(), checks: results.length }, null, 2));
+    writeFileSync(join(GATE, `preflight-${args.phase}.json`), JSON.stringify({ phase: args.phase, at: new Date().toISOString(), head: git("rev-parse", "HEAD").stdout.trim(), checks: results.length, waived: WAIVED }, null, 2));
   }
   return ok ? 0 : 1;
 }

@@ -149,6 +149,25 @@ for (const [file, key] of CASES) {
   assert.ok(outcome(pf(repo, "--phase", "mint", "--only", ONLY)).failed.includes("takedown-drill"), "a drill that skipped step 3 fails");
 }
 
+// ---- the owner waiver: stands in for counsel in the mint phase only, and only when complete and fresh
+{
+  const { repo, put } = build();
+  rmSync(join(repo, "private/gate/counsel-answers.md"));
+  const today = new Date().toISOString().slice(0, 10);
+  const statement = "I am going ahead without counsel's written answers and accept the risk of that decision.";
+  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "no answers and no waiver fails");
+  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: ${today}\n\n${statement}\n`);
+  assert.deepEqual(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed, [], "a complete waiver passes in the mint phase");
+  assert.match(pf(repo, "--phase", "mint", "--only", "counsel").stdout, /WAIVED by the owner/);
+  assert.ok(outcome(pf(repo, "--phase", "public", "--only", "counsel")).failed.includes("counsel"), "the public phase never accepts the waiver");
+  put("private/gate/waiver.md", `Waived: mailboxes\nBy: Fictional Owner\nDate: ${today}\n\n${statement}\n`);
+  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a waiver for something else does not cover counsel");
+  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: ${today}\n\nok\n`);
+  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a one-word statement is not a waiver");
+  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: 2020-01-01\n\n${statement}\n`);
+  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a stale waiver fails");
+}
+
 // ---- usage
 {
   const { repo } = build();
