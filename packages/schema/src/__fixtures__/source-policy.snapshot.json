@@ -1,0 +1,191 @@
+{
+  "wikidata": {
+    "shape": "database",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "us-gov": {
+    "shape": "document",
+    "licence": "US-PD",
+    "licenceUrl": "https://www.usa.gov/government-works",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "uk-gov": {
+    "shape": "document",
+    "licence": "OGL-UK-3.0",
+    "licenceUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "hibp-breaches": {
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://haveibeenpwned.com/API/v3",
+    "contractBarsRepublication": false,
+    "attribution": "Have I Been Pwned (https://haveibeenpwned.com), CC BY 4.0",
+    "attributionDisplay": "per-value",
+    "excluded": null
+  },
+  "eurepoc-v1.2": {
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://doi.org/10.5281/zenodo.11108195",
+    "contractBarsRepublication": false,
+    "attribution": "European Repository of Cyber Incidents (EuRepoC), CC BY 4.0, doi:10.5281/zenodo.11108195",
+    "attributionDisplay": "notice",
+    "excluded": null
+  },
+  "eurepoc-live": {
+    "shape": "database",
+    "licence": "CC-BY-NC-4.0",
+    "licenceUrl": "https://eurepoc.eu/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "mitre-attack": {
+    "shape": "database",
+    "licence": "MITRE-ATTACK-ToU",
+    "licenceUrl": "https://attack.mitre.org/resources/legal-and-branding/terms-of-use/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": "notice",
+    "excluded": null
+  },
+  "mstic-naming": {
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://learn.microsoft.com/en-us/unified-secops-platform/microsoft-threat-actor-naming",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": "notice",
+    "excluded": null
+  },
+  "misp-galaxy": {
+    "shape": "database",
+    "licence": "BSD-2-Clause",
+    "licenceUrl": "https://github.com/MISP/misp-galaxy",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": "notice",
+    "excluded": null
+  },
+  "anthropic": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://www.anthropic.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "openai": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://openai.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "huggingface": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://huggingface.co/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "google-ai": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://ai.google/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "bloomberg": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://www.bloomberg.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "bleepingcomputer": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://www.bleepingcomputer.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "therecord-media": {
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://therecord.media/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "hackmageddon": {
+    "shape": "database",
+    "licence": "no-licence-found",
+    "licenceUrl": "https://www.hackmageddon.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "comparitech": {
+    "shape": "database",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://www.comparitech.com/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "wikipedia-lists": {
+    "shape": "database",
+    "licence": "CC-BY-SA-4.0",
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "malpedia": {
+    "shape": "database",
+    "licence": "CC-BY-NC-SA-3.0",
+    "licenceUrl": "https://malpedia.caad.fkie.fraunhofer.de/",
+    "contractBarsRepublication": false,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": null
+  },
+  "defillama-hacks": {
+    "shape": "database",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://defillama.com/terms",
+    "contractBarsRepublication": true,
+    "attribution": null,
+    "attributionDisplay": null,
+    "excluded": true
+  }
+}

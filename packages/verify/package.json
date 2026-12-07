@@ -1,6 +1,6 @@
 {
   "name": "@agent-civilizations/verify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Standalone hash-chain verifier for the Agent Civilizations ledger. Recomputes every hash locally against public Firestore endpoints; needs no account, key, or trust in the operator.",
   "license": "MIT",
   "type": "module",
@@ -46,7 +46,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
     "lint": "tsc --noEmit",
-    "test": "node src/golden.test.mjs && node src/merkle.test.mjs"
+    "test": "node src/golden.test.mjs && node src/merkle.test.mjs && node src/commit.test.mjs && node src/ledger.test.mjs && node src/ledger-cli.test.mjs && node src/ledger.adversarial.test.mjs && node src/ledger.table.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

@@ -1,0 +1,51 @@
+{
+  "description": "A dispute quoting the party.",
+  "kind": "dispute",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "dp_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "dispute",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 5,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [
+      {
+        "field": "/statementC",
+        "sourceId": "example-press",
+        "use": "quote",
+        "licence": "all-rights-reserved"
+      }
+    ],
+    "refs": [],
+    "targetId": "cl_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "partyId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ02",
+    "statementC": "c1:785bbbfad2249a8fb8197d95661491762b14b427991e31a3d2c12a8c7b5b1da3",
+    "sourcesC": "c1:654bdf6239f695ff88216930df54d6ad7715f73b7e78dda276cfcf2c848f2d91"
+  },
+  "reveals": [
+    {
+      "c": "c1:785bbbfad2249a8fb8197d95661491762b14b427991e31a3d2c12a8c7b5b1da3",
+      "recordId": "dp_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/statementC",
+      "salt": "c7d13906e4c5b42b7903d40f10a9129be995a74c4254c25a3dd162635147c38d",
+      "value": "We dispute the description of the run.",
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    },
+    {
+      "c": "c1:654bdf6239f695ff88216930df54d6ad7715f73b7e78dda276cfcf2c848f2d91",
+      "recordId": "dp_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/sourcesC",
+      "salt": "6c04582e6ded6f6b84ad43182be65e789046f5fe10b3bbebee3e1b82382a04e2",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-post",
+          "publishedAt": "2026-08-01"
+        }
+      ],
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    }
+  ],
+  "request": {},
+  "expect": []
+}

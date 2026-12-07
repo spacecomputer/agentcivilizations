@@ -1,0 +1,82 @@
+{
+  "description": "A source title recorded for a source whose titles may not be.",
+  "kind": "claim",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "cl_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "claim",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 4,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [
+      {
+        "field": "/verbatimC",
+        "sourceId": "example-press",
+        "use": "quote",
+        "licence": "all-rights-reserved"
+      }
+    ],
+    "refs": [],
+    "objectId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "subjectIds": [
+      "sj_01JZZZZZZZZZZZZZZZZZZZZZ01"
+    ],
+    "predicate": "ai-agent-unauthorized-action",
+    "scope": "incident",
+    "claimantId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ02",
+    "claimantRole": "evaluator",
+    "statedAt": "2026-08-01",
+    "autonomy": "autonomous",
+    "hedges": [
+      "not-independently-verified"
+    ],
+    "evidenceType": "model-vendor-firstparty",
+    "agentAction": {
+      "context": "test-escape",
+      "harmedParty": "third-party",
+      "outcome": "completed",
+      "actionKinds": [
+        "unauthorized-access",
+        "code-execution"
+      ],
+      "deployerId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ03",
+      "evaluatorId": "sj_01JZZZZZZZZZZZZZZZZZZZZZ02",
+      "disclosedIncidentCount": 3
+    },
+    "verbatimC": "c1:f3022ff7fb2289c388c01fb28727c3806f73bd6631ff28ed651228876beccaaf",
+    "sourcesC": "c1:a907e38fa1eb728c7503edf43ca296a6297cf27852b6eb8cf2ee7e54bf5a5eba"
+  },
+  "reveals": [
+    {
+      "c": "c1:f3022ff7fb2289c388c01fb28727c3806f73bd6631ff28ed651228876beccaaf",
+      "recordId": "cl_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/verbatimC",
+      "salt": "87c1c6b52197328083d0b891d3297a8e19096a0ebe8487c0f6c3c9c1cac16911",
+      "value": "we assess with high confidence that the run reached outside the test",
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    },
+    {
+      "c": "c1:a907e38fa1eb728c7503edf43ca296a6297cf27852b6eb8cf2ee7e54bf5a5eba",
+      "recordId": "cl_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/sourcesC",
+      "salt": "144458b493192937e81602c76cd9a2e670cd4c33402bd61a6b214b941cc9263d",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-post",
+          "publishedAt": "2026-08-01",
+          "title": "A fictional press headline"
+        }
+      ],
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    }
+  ],
+  "request": {
+    "own": [
+      "/statedAt"
+    ]
+  },
+  "expect": [
+    "title-not-allowed"
+  ]
+}

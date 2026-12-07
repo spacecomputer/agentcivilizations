@@ -10,7 +10,8 @@ export function canonicalize(value: unknown): string {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return "[" + value.map(canonicalize).join(",") + "]";
+    // JSON writes an undefined element as null; so does this, rather than an empty slot.
+    return "[" + value.map((v) => (v === undefined ? "null" : canonicalize(v))).join(",") + "]";
   }
   const keys = Object.keys(value as Record<string, unknown>).sort();
   const parts = keys
@@ -89,7 +90,15 @@ export interface VerifyResult {
   reason?: "contentHash" | "prevHash" | "seq" | "missing";
 }
 
-export async function verifyChain(events: Event[]): Promise<VerifyResult> {
+/**
+ * Walk a hash chain. `hash` defaults to the events preimage; the ledger
+ * passes computeLedgerHash. Pass a hash for another stream only here: the
+ * default behaviour for events is unchanged.
+ */
+export async function verifyChain<T extends { id: string; seq: number; prevHash: string | null; contentHash: string } = Event>(
+  events: T[],
+  hash: (e: T) => Promise<string> = computeContentHash as unknown as (e: T) => Promise<string>,
+): Promise<VerifyResult> {
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
   let prevHash: string | null = null;
   let expectedSeq = 0;
@@ -101,7 +110,7 @@ export async function verifyChain(events: Event[]): Promise<VerifyResult> {
     if (e.prevHash !== prevHash) {
       return { ok: false, verified: expectedSeq, brokenAt: e.id, reason: "prevHash" };
     }
-    const recomputed = await computeContentHash(e);
+    const recomputed = await hash(e);
     if (recomputed !== e.contentHash) {
       return { ok: false, verified: expectedSeq, brokenAt: e.id, reason: "contentHash" };
     }
@@ -278,3 +287,10 @@ export async function verifyRoot(
   const computed = await computeMerkleRoot(eventContentHashes, algo);
   return { ok: computed === root.merkleRoot, computed, claimed: root.merkleRoot, algo };
 }
+
+// ------------------------------------------------------------- ledger
+//
+// The hack ledger is a separate stream. Everything above is unchanged.
+
+export * from "./commit.js";
+export * from "./ledger.js";

@@ -1,0 +1,22 @@
+{
+  "description": "A subject name that looks like a person.",
+  "kind": "subject",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "subject",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 1,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [],
+    "refs": [],
+    "name": "Jane Example",
+    "isNaturalPerson": false,
+    "subjectKind": "model"
+  },
+  "reveals": [],
+  "request": {},
+  "expect": [
+    "person-like-subject-name"
+  ]
+}

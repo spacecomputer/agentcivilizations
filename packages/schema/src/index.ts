@@ -452,6 +452,16 @@ export const RIGHTS_STATEMENT =
   "Register summaries and metadata are dedicated to the public domain under CC0 1.0. " +
   "Underlying sources retain their own rights. The code is MIT.";
 
+/**
+ * The rights line for ledger surfaces (the hack ledger). RIGHTS_STATEMENT
+ * above is unchanged and keeps covering the events register. The text is
+ * fixed by memo Appendix A; the licence it points to is LICENSE-LEDGER.
+ */
+export const LEDGER_RIGHTS_STATEMENT =
+  "Register wording, identifiers, judgments and hashes: CC0 1.0. " +
+  "Fields listed in a record's provenance keep their source's licence. " +
+  "Quotations belong to their authors. Code: MIT. See LICENSE-LEDGER.";
+
 // ---- file display names -------------------------------------------------
 // Every one of the 293 files is named with its own URL slug, because
 // scan.ts passes `civilizationName: o.civilizationHint` and the classifier
@@ -516,3 +526,13 @@ export const DISTINCTIVE_ACTOR_MAX_SHARE = 0.01;
 export const DISTINCTIVE_ACTOR_FLOOR = 5;
 /** Jaccard overlap of content words in title and summary. */
 export const MIN_CONTENT_SIMILARITY = 0.12;
+
+// ---- hack ledger (ledger-v1) -------------------------------------------
+// A separate stream from `events`: it never touches roots or MUTABLE_FIELDS.
+export * from "./ledger.js";
+export * from "./ledgerFields.js";
+export * from "./sourcePolicy.js";
+export * from "./provenance.js";
+export * from "./agents.js";
+export * from "./inclusion.js";
+export * from "./wording.js";

@@ -11,3 +11,17 @@ out
 functions/lib
 coverage
 .turbo
+
+# Ledger drafts and local reveal copies (cleartext). Never commit.
+private/
+
+# The brainstorm and decisions memos name real victims and incidents. A
+# careless `git add docs/` must not commit them; only sanitised copies (real
+# names removed) may be committed, under a different file name.
+docs/HACK-REGISTRY-BRAINSTORM.md
+docs/HACK-REGISTRY-DECISIONS.md
+
+# TypeScript incremental build cache (a build artifact). It is currently
+# TRACKED, so this line alone changes nothing: the owner runs
+# `git rm --cached apps/web/tsconfig.tsbuildinfo` once.
+*.tsbuildinfo

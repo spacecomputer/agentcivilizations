@@ -1,0 +1,22 @@
+{
+  "description": "An organisation-like subject name that is neither allowlisted nor vouched for by the owner: a subject name can never be withdrawn.",
+  "kind": "subject",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "sj_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "subject",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 1,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [],
+    "refs": [],
+    "name": "Fictional Deployer Inc",
+    "isNaturalPerson": false,
+    "subjectKind": "vendor"
+  },
+  "reveals": [],
+  "request": {},
+  "expect": [
+    "unvetted-subject-name"
+  ]
+}

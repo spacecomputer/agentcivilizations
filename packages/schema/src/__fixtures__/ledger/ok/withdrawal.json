@@ -1,0 +1,25 @@
+{
+  "description": "A withdrawal of a victim commitment.",
+  "kind": "withdrawal",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "wd_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "withdrawal",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 7,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [],
+    "refs": [],
+    "withdraws": [
+      {
+        "recordId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+        "fieldPath": "/victimC",
+        "c": "c1:850ca310e034d90c1cb9ff0a1df7d2e056d80d90a9ec84830b116c73a67f0707"
+      }
+    ],
+    "basis": "legal"
+  },
+  "reveals": [],
+  "request": {},
+  "expect": []
+}

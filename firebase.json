@@ -66,6 +66,24 @@
             "value": "base-uri 'self'; object-src 'none'; form-action 'none'"
           }
         ]
+      },
+      {
+        "source": "/hacks",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
+      },
+      {
+        "source": "/hacks/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          }
+        ]
       }
     ],
     "rewrites": [

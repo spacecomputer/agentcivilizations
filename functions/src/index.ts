@@ -15,6 +15,8 @@ import { regenerateStaleSummaries } from "./summarize.js";
 import { anchorDailyRoot, stampMissing, upgradeAllPendingProofs } from "./opentimestamps.js";
 import { runOrigins } from "./origins.js";
 import { runBackup } from "./backup.js";
+import { LEDGER_ENABLED } from "./ledger.js";
+import { buildLedgerFunctions } from "./ledgerFunctions.js";
 
 initializeApp();
 setGlobalOptions({ region: "us-central1", maxInstances: 5 });
@@ -73,7 +75,8 @@ function routes() {
 //   curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <url>
 //
 // Exactly three functions are deliberately public, and all three are
-// read-only: otsProof, feed, sitemap.
+// read-only: otsProof, feed, sitemap. (A fourth, ledgerApi, is read-only and
+// public too, but it is not defined at all while LEDGER_ENABLED is false.)
 
 export const scheduledScan = onSchedule(
   { schedule: "every 30 minutes", secrets: scanSecrets, timeoutSeconds: 540, memory: "512MiB" },
@@ -477,3 +480,15 @@ export const summarizeNow = onRequest(
     res.json(result);
   },
 );
+
+// The hack ledger (see ledger.ts). LEDGER_ENABLED is false, so none of
+// these exist as functions and a deploy creates nothing. Flipping it adds
+// ledgerApi (public, read-only), nightlyLedgerSeal (00:25 UTC),
+// upgradeLedgerOts and sealLedgerDayManual (private). A hosting rewrite for
+// /api/ledger/** must be added to firebase.json at the same time, not before:
+// a rewrite to a function that does not exist fails the hosting deploy.
+const ledgerFns = LEDGER_ENABLED ? buildLedgerFunctions() : undefined;
+export const ledgerApi = ledgerFns?.ledgerApi;
+export const nightlyLedgerSeal = ledgerFns?.nightlyLedgerSeal;
+export const upgradeLedgerOts = ledgerFns?.upgradeLedgerOts;
+export const sealLedgerDayManual = ledgerFns?.sealLedgerDayManual;

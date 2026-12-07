@@ -17,16 +17,31 @@
 export const BACKUP_BUCKET = "agent-civilizations-firestore-backups";
 export const BACKUP_KEEP_DAYS = 365;
 
-/** Collections that are never copied into a backup. */
+/** Collections that are never copied into a backup, by exact name. */
 export const BACKUP_EXCLUDED: readonly string[] = ["ledgerReveals"];
+
+/** The only collections of the hack ledger namespace that a backup may include. */
+export const BACKUP_LEDGER_ALLOWED: readonly string[] = ["ledger", "ledgerHead", "ledgerCheckpoints"];
+
+/**
+ * Names that are out by pattern, so a future staging, draft or mistyped
+ * collection holding cleartext is not exported by default:
+ *   - anything with "reveal" in it, any case;
+ *   - anything in the ledger (or hack) namespace that is not on the allow-list above.
+ */
+export function isExcludedFromBackup(name: string, excluded: readonly string[] = BACKUP_EXCLUDED): boolean {
+  if (excluded.includes(name)) return true;
+  if (/reveal/i.test(name)) return true;
+  if (/^(ledger|hack)/i.test(name) && !BACKUP_LEDGER_ALLOWED.includes(name)) return true;
+  return false;
+}
 
 /**
  * The collections to export: every top-level collection except those that
  * must stay out. Throws rather than return an empty list.
  */
 export function pickCollections(all: readonly string[], excluded: readonly string[] = BACKUP_EXCLUDED): string[] {
-  const skip = new Set(excluded);
-  const out = all.filter((c) => !skip.has(c)).sort();
+  const out = all.filter((c) => !isExcludedFromBackup(c, excluded)).sort();
   if (out.length === 0) {
     throw new Error("backup: no collections to export; refusing to send an empty list (it means 'everything')");
   }

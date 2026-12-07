@@ -6,13 +6,27 @@
 // register but the numbers it is checking. If this program disagrees
 // with agentcivilizations.org, believe this program.
 
+import { readFileSync } from "node:fs";
+import { decodeFirestore } from "./firestore.js";
 import {
-  computeMerkleRoot,
+  checkReveals,
   inclusionProof,
+  ledgerInclusionProof,
+  normalizeLedgerBundle,
+  normalizeReveals,
+  OTS_LIMIT,
   rootAlgoOf,
   verifyChain,
+  verifyCheckpoints,
   verifyInclusion,
+  verifyLedger,
+  verifyLedgerInclusion,
   verifyRoot,
+  type LedgerBundle,
+  type LedgerCheckpoint,
+  type LedgerFailure,
+  type LedgerHead,
+  type LedgerRecord,
   type VerifiableEvent as Event,
   type VerifiableRoot as Root,
 } from "./index.js";
@@ -93,52 +107,240 @@ async function fetchEvent(id: string): Promise<Event | null> {
   return decodeFirestore(doc.fields) as unknown as Event;
 }
 
-// Minimal Firestore REST value decoder — enough for our schema.
-function decodeFirestore(fields: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(fields)) out[k] = decodeValue(v);
-  return out;
-}
-function decodeValue(v: unknown): unknown {
-  const obj = v as Record<string, unknown>;
-  if ("stringValue" in obj) return obj.stringValue;
-  if ("integerValue" in obj) return Number(obj.integerValue);
-  if ("doubleValue" in obj) return obj.doubleValue;
-  if ("booleanValue" in obj) return obj.booleanValue;
-  if ("nullValue" in obj) return null;
-  if ("timestampValue" in obj) return obj.timestampValue;
-  if ("arrayValue" in obj) {
-    const arr = (obj.arrayValue as { values?: unknown[] }).values ?? [];
-    return arr.map(decodeValue);
-  }
-  if ("mapValue" in obj) {
-    const map = (obj.mapValue as { fields?: Record<string, unknown> }).fields ?? {};
-    return decodeFirestore(map);
-  }
-  return null;
-}
-
 const USAGE = `agent-civilizations-verify — recompute the register's hashes locally
 
   --civilization=<id>    walk one file's chain: every contentHash, prevHash and seq
   --root=YYYY-MM-DD      reseal a day from its entries and compare with the sealed root
   --event=<id>           prove one entry is inside its day's sealed root
+  --ledger <file|url>    verify the hack ledger: every record's hash, seq and prevHash,
+                         every daily checkpoint, and the head. A file or URL holds the
+                         records (and checkpoints, head); with no value, or "firestore",
+                         the public Firestore endpoints are read
+  --checkpoint <day>     verify one daily checkpoint (YYYY-MM-DD) and the chain up to it
+                         (used with --ledger it checks that day only, not later records)
+  --record <id>          verify one ledger record and walk forward to the checkpoint
+                         that seals it (aliases: --claim, --hack)
+  --reveals <file>       check revealed names and quotes against their commitments:
+                         revealed-ok, withdrawn, unrevealed (a warning) or MISMATCH
   --json                 machine-readable output
 
+Options take "--flag value" or "--flag=value".
 Reads public Firestore REST endpoints; no account or key is needed.
 Exit codes: 0 verified · 2 mismatch · 1 error · 64 usage.`;
 
+const VALUE_FLAGS = new Set([
+  "civilization", "root", "event", "ledger", "checkpoint", "record", "claim", "hack", "reveals",
+]);
+const BOOL_FLAGS = new Set(["json", "help"]);
+
+// "--x=y" and "--x y" both work; the value is everything after the first "=".
+// An unknown flag, a stray word or a missing value is a usage error (64).
+export function parseArgs(argv: string[]): { args: Record<string, string>; error?: string } {
+  const args: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (!token.startsWith("--")) return { args, error: `unexpected argument: ${token}` };
+    const eq = token.indexOf("=");
+    const name = token.slice(2, eq === -1 ? undefined : eq);
+    const inline = eq === -1 ? undefined : token.slice(eq + 1);
+    if (BOOL_FLAGS.has(name)) {
+      args[name] = inline === undefined ? "true" : inline;
+      continue;
+    }
+    if (!VALUE_FLAGS.has(name)) return { args, error: `unknown option: --${name}` };
+    let value = inline;
+    if (value === undefined) {
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith("--")) {
+        value = next;
+        i++;
+      } else if (name === "ledger") {
+        value = "firestore";
+      } else {
+        return { args, error: `--${name} needs a value` };
+      }
+    }
+    if (value === "") return { args, error: `--${name} needs a value` };
+    args[name] = value;
+  }
+  return { args };
+}
+
+// ----------------------------------------------------------- the ledger
+
+async function pagedRows(collectionId: string, field: string, after: unknown, kind: "integerValue" | "stringValue") {
+  const out: Array<Record<string, unknown>> = [];
+  let cursor = after;
+  for (;;) {
+    const page = await runQuery({
+      from: [{ collectionId }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: field },
+          op: "GREATER_THAN",
+          value: { [kind]: String(cursor) },
+        },
+      },
+      orderBy: [{ field: { fieldPath: field }, direction: "ASCENDING" }],
+      limit: PAGE,
+    });
+    out.push(...page);
+    if (page.length < PAGE) break;
+    cursor = page[page.length - 1][field];
+  }
+  return out;
+}
+
+async function fetchLedgerFromFirestore(): Promise<LedgerBundle> {
+  const records = (await pagedRows("ledger", "seq", -1, "integerValue")) as unknown as LedgerRecord[];
+  const checkpoints = (await pagedRows("ledgerCheckpoints", "id", "", "stringValue")) as unknown as LedgerCheckpoint[];
+  const res = await fetch(`${FIRESTORE_BASE}/ledgerHead/main`);
+  let head: LedgerHead | null = null;
+  if (res.ok) head = decodeFirestore(((await res.json()) as { fields: Record<string, unknown> }).fields) as unknown as LedgerHead;
+  else if (res.status !== 404) throw new Error(`Firestore fetch failed: ${res.status}`);
+  return { records, checkpoints, head };
+}
+
+async function readJson(src: string): Promise<unknown> {
+  if (/^https?:\/\//.test(src)) {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(`fetch ${src} failed: ${res.status}`);
+    return res.json();
+  }
+  return JSON.parse(readFileSync(src, "utf8"));
+}
+
+async function loadLedger(src: string): Promise<LedgerBundle> {
+  return src === "firestore" || src === "true" ? fetchLedgerFromFirestore() : normalizeLedgerBundle(await readJson(src));
+}
+
+function failureLines(failures: LedgerFailure[], max = 10): string {
+  const lines = failures.slice(0, max).map((f) => `          ${f.code}${f.recordId ? ` ${f.recordId}` : ""}${f.day ? ` (${f.day})` : ""}: ${f.detail}`);
+  if (failures.length > max) lines.push(`          ... and ${failures.length - max} more`);
+  return lines.join("\n");
+}
+
+async function runLedger(args: Record<string, string>, emit: (obj: unknown, human: string) => void): Promise<number> {
+  const bundle = await loadLedger(args.ledger ?? "firestore");
+  if (!bundle.records.length) {
+    console.error("The ledger has no records.");
+    return 1;
+  }
+  const now = new Date();
+  const recordId = args.record ?? args.claim ?? args.hack;
+  const focused = (args.checkpoint !== undefined || recordId !== undefined) && args.reveals === undefined;
+  let code = 0;
+  const human: string[] = [];
+  const out: Record<string, unknown> = {};
+
+  const sorted = [...bundle.records].sort((a, b) => a.seq - b.seq);
+
+  if (!focused) {
+    const result = await verifyLedger(bundle.records, { checkpoints: bundle.checkpoints, head: bundle.head, now });
+    out.ledger = result;
+    if (result.ok) {
+      human.push(`VERIFIED  ${result.total} ledger ${result.total === 1 ? "record" : "records"}: every contentHash recomputed, every prevHash links, seq unbroken from the charter.\n          ${result.checkpointsChecked} ${result.checkpointsChecked === 1 ? "checkpoint matches" : "checkpoints match"} the chain${bundle.head ? "; ledgerHead/main matches the last record" : ""}.`);
+    } else {
+      human.push(`BROKEN    the ledger fails ${result.failures.length} ${result.failures.length === 1 ? "check" : "checks"}; ${result.verified} of ${result.total} records have none.\n${failureLines(result.failures)}`);
+      code = 2;
+    }
+    for (const w of result.warnings) human.push(`WARNING   ${w}`);
+    for (const l of result.limits) human.push(`NOTE      ${l}`);
+  }
+
+  if (args.checkpoint !== undefined) {
+    const day = args.checkpoint;
+    const cp = bundle.checkpoints.find((c) => c.id === day);
+    if (!cp) {
+      console.error(`No checkpoint for ${day}`);
+      return 1;
+    }
+    // The chain up to the checkpoint, and every checkpoint through it.
+    const prefix = sorted.filter((r) => r.seq <= cp.seq);
+    const chain = await verifyLedger(prefix, {
+      checkpoints: bundle.checkpoints.filter((c) => c.id <= day),
+      now,
+    });
+    out.checkpoint = { day, headHash: cp.headHash, seq: cp.seq, ...chain };
+    if (chain.ok) {
+      human.push(`VERIFIED  checkpoint ${day}: ${cp.recordCount} ${cp.recordCount === 1 ? "record" : "records"}, seq ${cp.firstSeq}..${cp.seq}, head ${cp.headHash}\n          chain recomputed from the charter to the head; ${cp.otsProof ? "an OpenTimestamps proof is attached" : "no OpenTimestamps proof is attached yet"}.\n          NOTE      ${OTS_LIMIT}`);
+    } else {
+      human.push(`MISMATCH  checkpoint ${day}\n${failureLines(chain.failures)}`);
+      code = 2;
+    }
+  }
+
+  if (recordId !== undefined) {
+    const rec = sorted.find((r) => r.id === recordId);
+    if (!rec) {
+      console.error(`No ledger record ${recordId}`);
+      return 1;
+    }
+    const proof = ledgerInclusionProof(sorted, bundle.checkpoints, recordId);
+    if (!proof) {
+      out.record = { id: recordId, sealed: false };
+      human.push(`UNSEALED  ${recordId} (seq ${rec.seq}, recorded ${rec.recordedAt}) is not covered by a checkpoint yet.`);
+      if (code === 0) code = 1;
+    } else {
+      const own = await verifyLedger(sorted.filter((r) => r.seq <= proof.checkpoint.seq), { now });
+      const failuresForSegment = own.failures.filter((f) => f.seq === undefined || f.seq >= rec.seq);
+      const inc = await verifyLedgerInclusion(proof);
+      const cpCheck = await verifyCheckpoints(sorted, bundle.checkpoints.filter((c) => c.id <= proof.checkpoint.id), now);
+      const cpFailures = cpCheck.failures.filter((f) => f.day === proof.checkpoint.id);
+      const ok = inc.ok && failuresForSegment.length === 0 && cpFailures.length === 0;
+      out.record = { id: recordId, seq: rec.seq, checkpoint: proof.checkpoint.id, headHash: proof.checkpoint.headHash, steps: inc.steps, ok, reason: inc.reason, failures: [...failuresForSegment, ...cpFailures] };
+      human.push(
+        ok
+          ? `VERIFIED  ${recordId} (seq ${rec.seq}) is inside the ${proof.checkpoint.id} checkpoint.\n          ${inc.steps} ${inc.steps === 1 ? "record" : "records"} chain from it to head ${proof.checkpoint.headHash}.\n          anchor: ${proof.checkpoint.otsProof ? "OpenTimestamps proof attached" : "no OpenTimestamps proof attached yet"}.\n          NOTE      ${OTS_LIMIT}`
+          : `MISMATCH  ${recordId}\n${inc.reason ? `          ${inc.reason}\n` : ""}${failureLines([...failuresForSegment, ...cpFailures])}`,
+      );
+      if (!ok) code = 2;
+    }
+  }
+
+  if (args.reveals !== undefined) {
+    const reveals = normalizeReveals(await readJson(args.reveals));
+    const rv = await checkReveals(sorted, reveals);
+    out.reveals = rv;
+    const count = (s: string) => rv.items.filter((i) => i.status === s).length;
+    human.push(`REVEALS   ${count("revealed-ok")} revealed-ok · ${count("withdrawn")} withdrawn · ${count("unrevealed")} unrevealed · ${count("MISMATCH")} MISMATCH`);
+    for (const i of rv.items) {
+      if (i.status === "MISMATCH") human.push(`MISMATCH  ${i.recordId}${i.fieldPath}: ${i.detail}`);
+      else if (i.status === "withdrawn") human.push(`withdrawn ${i.recordId}${i.fieldPath}${i.detail ? ` (${i.detail})` : ""}`);
+      else if (i.status === "unrevealed") human.push(`WARNING   unrevealed ${i.recordId}${i.fieldPath}`);
+    }
+    for (const o of rv.orphans) human.push(`WARNING   reveal ${o.c} matches no commitment in the ledger`);
+    if (!rv.ok) code = 2;
+  }
+
+  emit(out, human.join("\n"));
+  return code;
+}
+
 async function main() {
-  const args = Object.fromEntries(
-    process.argv.slice(2).map((arg) => {
-      const [k, v = "true"] = arg.replace(/^--/, "").split("=");
-      return [k, v];
-    }),
-  ) as Record<string, string>;
+  const parsed = parseArgs(process.argv.slice(2));
+  if (parsed.error) {
+    console.error(parsed.error + "\n\n" + USAGE);
+    process.exit(64);
+  }
+  const args = parsed.args;
+  if (args.help === "true") {
+    console.log(USAGE);
+    process.exit(0);
+  }
   const asJson = args.json === "true";
   const emit = (obj: unknown, human: string) => {
     console.log(asJson ? JSON.stringify(obj, null, 2) : human);
   };
+
+  const ids = [args.record, args.claim, args.hack].filter((x) => x !== undefined);
+  if (new Set(ids).size > 1) {
+    console.error("--record, --claim and --hack are aliases; give one id\n\n" + USAGE);
+    process.exit(64);
+  }
+  if (args.ledger !== undefined || args.checkpoint !== undefined || ids.length > 0 || args.reveals !== undefined) {
+    process.exit(await runLedger(args, emit));
+  }
 
   if (args.civilization) {
     const events = await fetchEvents(args.civilization);

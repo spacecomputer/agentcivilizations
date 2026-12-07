@@ -1,0 +1,21 @@
+{
+  "description": "A retraction for a provenance error.",
+  "kind": "retraction",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "rt_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "retraction",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 6,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [],
+    "refs": [],
+    "retracts": [
+      "cl_01JZZZZZZZZZZZZZZZZZZZZZ01"
+    ],
+    "reason": "provenance-error"
+  },
+  "reveals": [],
+  "request": {},
+  "expect": []
+}

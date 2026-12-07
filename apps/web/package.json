@@ -7,7 +7,8 @@
     "build": "AC_BUILD_CUTOFF=$(date -u +%Y-%m-%dT%H:%M:%SZ) next build",
     "start": "next start",
     "lint": "next lint --no-cache",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test ../../scripts/check-leaks.test.mjs test/reveal-withdrawn.test.mjs && node ../../scripts/leak-adversarial.test.mjs && node ../../scripts/ledger/lib.test.mjs"
   },
   "dependencies": {
     "@agent-civilizations/schema": "*",

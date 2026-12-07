@@ -1,0 +1,14 @@
+/* Hack-ledger styles. Imported only by the hack pages, so a build with
+   hacksPublic false carries none of it. Tokens come from globals.css. */
+.hack-claims { list-style: none; padding: 0; margin: var(--s2) 0; display: flex; flex-direction: column; gap: var(--s3); max-width: var(--measure); }
+.hack-claim { border-left: 2px solid var(--rule); padding: 2px 0 2px 14px; }
+.hack-claim.retracted p { text-decoration: line-through; text-decoration-color: var(--ink-dim); }
+.hack-claim.retracted .superseded, .hack-claim.retracted .superseded * { text-decoration: none; }
+.hack-quote { margin: var(--s1) 0; padding-left: 14px; border-left: 2px solid var(--seal); font-style: italic; }
+.hack-verified { font-size: 12px; letter-spacing: 0.04em; }
+.hack-revealstatus { font-size: 12.5px; margin: 6px 0; }
+.hack-withdrawn { font-style: italic; }
+.hack-reply { font-size: 14px; max-width: var(--measure); margin-top: var(--s4); }
+.hack-grades dt { margin-top: var(--s2); }
+.hack-grades dd { margin: 2px 0 0; max-width: var(--measure); }
+.hack-facts .prov-line .k { min-width: 17ch; }

@@ -24,6 +24,27 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    // The hack ledger. Public read, no client write. ledgerReveals allows GET
+    // by document id only (the id is the commitment, already public) and never
+    // LIST: a list would let one scrape mirror every cleartext value and defeat
+    // takedown. Deleting a reveal document is the takedown.
+    match /ledger/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /ledgerHead/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /ledgerCheckpoints/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /ledgerReveals/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

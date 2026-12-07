@@ -1,0 +1,150 @@
+[
+  {
+    "id": "example-gov",
+    "name": "example-gov",
+    "hosts": [
+      "gov.example.com"
+    ],
+    "shape": "document",
+    "licence": "US-PD",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": true,
+    "allowed": [
+      "own",
+      "quote",
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01"
+  },
+  {
+    "id": "example-press",
+    "name": "example-press",
+    "hosts": [
+      "press.example.org"
+    ],
+    "shape": "document",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "own",
+      "quote",
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01"
+  },
+  {
+    "id": "example-opendb",
+    "name": "example-opendb",
+    "hosts": [
+      "data.example.org"
+    ],
+    "shape": "database",
+    "licence": "CC0-1.0",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "open-db-value",
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01"
+  },
+  {
+    "id": "example-attrdb",
+    "name": "example-attrdb",
+    "hosts": [
+      "attr.example.org"
+    ],
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "open-db-value",
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01",
+    "attribution": "Example DB, CC BY 4.0",
+    "attributionDisplay": "per-value"
+  },
+  {
+    "id": "example-attrdb-emitted",
+    "name": "example-attrdb-emitted",
+    "hosts": [
+      "attr.example.org"
+    ],
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "open-db-value",
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01",
+    "attribution": "Example DB, CC BY 4.0",
+    "attributionDisplay": "per-value",
+    "attributionEmitted": true
+  },
+  {
+    "id": "example-linkonly",
+    "name": "example-linkonly",
+    "hosts": [
+      "links.example.org"
+    ],
+    "shape": "database",
+    "licence": "CC-BY-NC-4.0",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "link"
+    ],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01"
+  },
+  {
+    "id": "example-unchecked",
+    "name": "example-unchecked",
+    "hosts": [
+      "unchecked.example.org"
+    ],
+    "shape": "database",
+    "licence": "CC-BY-4.0",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": false,
+    "titleAllowed": false,
+    "allowed": [
+      "open-db-value",
+      "link"
+    ],
+    "checkedAt": null,
+    "since": "2026-01-01"
+  },
+  {
+    "id": "example-closed",
+    "name": "example-closed",
+    "hosts": [
+      "closed.example.org"
+    ],
+    "shape": "database",
+    "licence": "all-rights-reserved",
+    "licenceUrl": "https://example.com/terms",
+    "contractBarsRepublication": true,
+    "titleAllowed": false,
+    "allowed": [],
+    "checkedAt": "2026-01-01",
+    "since": "2026-01-01",
+    "excluded": true
+  }
+]

@@ -129,16 +129,39 @@ export async function upgradeProof(
   };
 }
 
-// Best-effort: attaches an .ots proof to a Root doc.
-export async function anchorDailyRoot(day: string): Promise<void> {
-  const db = getFirestore();
-  const ref = db.collection("roots").doc(day);
+// Optional parameters shared by the three entry points below. The defaults
+// are the events register's `roots` collection, so every existing caller is
+// unchanged. The ledger passes ("ledgerCheckpoints", "headHash").
+export interface OtsTarget {
+  /** Firestore handle. Defaults to getFirestore(). */
+  db?: FirebaseFirestore.Firestore;
+  /** The stamping call. Defaults to stampRoot (the OpenTimestamps calendars). */
+  stamp?: (hex: string) => Promise<Uint8Array>;
+}
+
+// Best-effort: attaches an .ots proof to a Root doc (or, with `coll` and
+// `field`, to any sealed doc that holds a hex digest in `field`). The
+// message stamped is always stampRoot(<hex>), so the /verify double-hash
+// recipe is the same for both streams.
+export async function anchorDailyRoot(
+  day: string,
+  coll: string = "roots",
+  field: string = "merkleRoot",
+  target: OtsTarget = {},
+): Promise<void> {
+  const db = target.db ?? getFirestore();
+  const ref = db.collection(coll).doc(day);
   const snap = await ref.get();
   if (!snap.exists) return;
-  const root = snap.data() as { merkleRoot: string; otsProof?: string };
+  const root = snap.data() as Record<string, unknown> & { otsProof?: string };
   if (root.otsProof) return; // already stamped
+  const digest = root[field];
+  if (typeof digest !== "string" || !/^([0-9a-f]{2})+$/.test(digest)) {
+    console.warn("ots stamp skipped: no hex digest in", coll, day, field);
+    return;
+  }
   try {
-    const proof = await stampRoot(root.merkleRoot);
+    const proof = await (target.stamp ?? stampRoot)(digest);
     await ref.update({
       otsProof: bytesToBase64(proof),
       otsStampedAt: new Date().toISOString(),
@@ -152,16 +175,20 @@ export async function anchorDailyRoot(day: string): Promise<void> {
 // calendar server down) was never tried again, so that day's root stood
 // without a Bitcoin anchor for good. The nightly job calls this after
 // sealing, so each night retries every earlier miss.
-export async function stampMissing(): Promise<{ attempted: number; stamped: number }> {
-  const db = getFirestore();
-  const snap = await db.collection("roots").get();
+export async function stampMissing(
+  coll: string = "roots",
+  field: string = "merkleRoot",
+  target: OtsTarget = {},
+): Promise<{ attempted: number; stamped: number }> {
+  const db = target.db ?? getFirestore();
+  const snap = await db.collection(coll).get();
   let attempted = 0;
   let stamped = 0;
   for (const d of snap.docs) {
     if ((d.data() as { otsProof?: string }).otsProof) continue;
     attempted++;
     try {
-      await anchorDailyRoot(d.id);
+      await anchorDailyRoot(d.id, coll, field, target);
       if (((await d.ref.get()).data() as { otsProof?: string }).otsProof) stamped++;
     } catch (err) {
       console.warn("ots retry failed for", d.id, err);
@@ -172,13 +199,16 @@ export async function stampMissing(): Promise<{ attempted: number; stamped: numb
 
 // Weekly upgrade pass — walk roots with an incomplete proof and try to
 // attach the Bitcoin block header. Idempotent; safe to run repeatedly.
-export async function upgradeAllPendingProofs(): Promise<{
+export async function upgradeAllPendingProofs(
+  coll: string = "roots",
+  target: Pick<OtsTarget, "db"> = {},
+): Promise<{
   attempted: number;
   upgraded: number;
 }> {
-  const db = getFirestore();
+  const db = target.db ?? getFirestore();
   const snap = await db
-    .collection("roots")
+    .collection(coll)
     .where("otsProof", "!=", null)
     .get();
   let attempted = 0;

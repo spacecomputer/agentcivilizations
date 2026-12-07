@@ -1,0 +1,106 @@
+{
+  "description": "A sourceable field neither listed nor declared own.",
+  "kind": "hack",
+  "record": {
+    "schema": "ledger-v1",
+    "id": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+    "kind": "hack",
+    "recordedAt": "2026-12-07T10:00:00.000Z",
+    "seq": 3,
+    "prevHash": "71547e237559add83f6c9279fdb5762eafee857a1060e2d97c0316a70cefb6ba",
+    "provenance": [
+      {
+        "field": "/victimC",
+        "sourceId": "example-opendb",
+        "use": "open-db-value",
+        "licence": "CC0-1.0"
+      }
+    ],
+    "refs": [],
+    "hackType": "intrusion",
+    "occurred": {
+      "from": "2024-03"
+    },
+    "firstDisclosedAt": {
+      "from": "2024-04-02"
+    },
+    "sector": "automotive",
+    "country": "GB",
+    "victimClass": "organisation",
+    "campaignAnchors": {
+      "cisaAdvisory": "AA24-001A"
+    },
+    "inclusionBasis": [
+      {
+        "axis": "G",
+        "kind": "charge",
+        "statedBy": "court-record",
+        "sourceId": "example-gov",
+        "sourceIndex": 0
+      }
+    ],
+    "titleC": "c1:a46b91017f7d8126dfb0eea79edb8d8a46f1969fafcd02b0fdf3275255ab1773",
+    "summaryC": "c1:7617a739f5c524dab7f02ca0d4cb0bb544cfd3c84b28232231d8c9ea1d2bc809",
+    "victimC": "c1:850ca310e034d90c1cb9ff0a1df7d2e056d80d90a9ec84830b116c73a67f0707",
+    "sourcesC": "c1:02d5f2519558995700b9285ee1fb02be29a659304d10b386f403beffb5952cab"
+  },
+  "reveals": [
+    {
+      "c": "c1:a46b91017f7d8126dfb0eea79edb8d8a46f1969fafcd02b0fdf3275255ab1773",
+      "recordId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/titleC",
+      "salt": "78ff23356b70686b9929498abe16eeafa824ccaa2ae91a6b96b35dcfda626fcd",
+      "value": "Example Corp intrusion",
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    },
+    {
+      "c": "c1:7617a739f5c524dab7f02ca0d4cb0bb544cfd3c84b28232231d8c9ea1d2bc809",
+      "recordId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/summaryC",
+      "salt": "0137976126f4c07c3e86ed8728f9ccfcd1868238472417f05bbe8c7e33e87626",
+      "value": "A fictional intrusion at a fictional automaker.",
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    },
+    {
+      "c": "c1:850ca310e034d90c1cb9ff0a1df7d2e056d80d90a9ec84830b116c73a67f0707",
+      "recordId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/victimC",
+      "salt": "1e6fbdc576b6e754485f2ab905bb4d55424a8df083c3aa847ecf0ffe9c383d3e",
+      "value": {
+        "name": "Example Corp",
+        "orgDomain": "example.com"
+      },
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    },
+    {
+      "c": "c1:02d5f2519558995700b9285ee1fb02be29a659304d10b386f403beffb5952cab",
+      "recordId": "hk_01JZZZZZZZZZZZZZZZZZZZZZ01",
+      "fieldPath": "/sourcesC",
+      "salt": "af93169981fa3914b75782665a7c014c53d7e491498f6c174694d88e88c84c5d",
+      "value": [
+        {
+          "sourceId": "example-gov",
+          "url": "https://gov.example.com/fictional-release",
+          "title": "Fictional release",
+          "publishedAt": "2024-04-02"
+        }
+      ],
+      "revealedAt": "2026-12-07T10:00:01.000Z"
+    }
+  ],
+  "request": {
+    "own": [
+      "/occurred",
+      "/firstDisclosedAt",
+      "/sector",
+      "/country",
+      "/victimClass",
+      "/campaignAnchors",
+      "/inclusionBasis",
+      "/summaryC"
+    ]
+  },
+  "expect": [
+    "missing-origin"
+  ]
+}

@@ -1,0 +1,495 @@
+{
+  "note": "FICTIONAL. Local preview only.",
+  "records": [
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "ch_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "kind": "charter",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "licenseLedgerSha256": "51dc4150957ec7fd610d38371c1197d7a052eda7793b6148d2f627a99df47f3d",
+      "licenseLedgerVersion": 1,
+      "commitScheme": "c1",
+      "gradeRule": "ai-grade-v1",
+      "agentCountRule": "agent-count-v1",
+      "inclusionRule": "ledger-inclusion-v1",
+      "seq": 0,
+      "prevHash": null,
+      "contentHash": "af2571a652c5766218b5a296950ed77bf3ed26b4198020f253ef36431c9e8901"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "sj_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "kind": "subject",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "name": "Fictional Model One",
+      "isNaturalPerson": false,
+      "subjectKind": "model",
+      "seq": 1,
+      "prevHash": "af2571a652c5766218b5a296950ed77bf3ed26b4198020f253ef36431c9e8901",
+      "contentHash": "f43ecd95ef9e84e66f781f597ad0badc66253679e9e0fdc9c02f4960caf395c5"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "sj_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "kind": "subject",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "name": "Example Lab",
+      "isNaturalPerson": false,
+      "subjectKind": "evaluator",
+      "seq": 2,
+      "prevHash": "f43ecd95ef9e84e66f781f597ad0badc66253679e9e0fdc9c02f4960caf395c5",
+      "contentHash": "2aab60b57bedfd80ca87816285b788348be4899396e69b7922efbfef001cb637"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "sj_01JGGGGGGGGGGGGGGGGGGGGG03",
+      "kind": "subject",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "name": "Example Deployer",
+      "isNaturalPerson": false,
+      "subjectKind": "vendor",
+      "seq": 3,
+      "prevHash": "2aab60b57bedfd80ca87816285b788348be4899396e69b7922efbfef001cb637",
+      "contentHash": "ba8ac5a582ae010c8ce58a5a87378c84d2f535f92298bd6802ff48f62dd2059f"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "sj_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "kind": "subject",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "name": "Example Security Vendor",
+      "isNaturalPerson": false,
+      "subjectKind": "vendor",
+      "seq": 4,
+      "prevHash": "ba8ac5a582ae010c8ce58a5a87378c84d2f535f92298bd6802ff48f62dd2059f",
+      "contentHash": "73dc3d811a41c19b9762f3fdb244fa978eafea510d4b2421a48701d1089546c1"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "sj_01JGGGGGGGGGGGGGGGGGGGGG05",
+      "kind": "subject",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "name": "Example Agency",
+      "isNaturalPerson": false,
+      "subjectKind": "government-body",
+      "seq": 5,
+      "prevHash": "73dc3d811a41c19b9762f3fdb244fa978eafea510d4b2421a48701d1089546c1",
+      "contentHash": "7eb9c0d2d907dd810fdce847b5835075575d1adf6e4bdb538e297a06f6a7e25f"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [
+        {
+          "field": "/victimC",
+          "sourceId": "eurepoc-v1.2",
+          "use": "open-db-value",
+          "licence": "CC-BY-4.0"
+        }
+      ],
+      "refs": [],
+      "id": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "kind": "hack",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "hackType": "intrusion",
+      "occurred": {
+        "from": "2026-03"
+      },
+      "firstDisclosedAt": {
+        "from": "2026-04-02"
+      },
+      "sector": "automotive",
+      "country": "GB",
+      "victimClass": "organisation",
+      "campaignAnchors": {},
+      "inclusionBasis": [],
+      "seq": 6,
+      "prevHash": "7eb9c0d2d907dd810fdce847b5835075575d1adf6e4bdb538e297a06f6a7e25f",
+      "titleC": "c1:c6b6c8aeda57bbef46114357b547f971ddfdf7f8dc221dbb43da1eb6771b0dfe",
+      "summaryC": "c1:5c27fd04486d82b3e7d4738b5584116ed120cd6a71d6dbede2efb9514295edf5",
+      "victimC": "c1:45554d47abfb35bd708d73d19c927b311a8434a162d2a1f322216c6c051aad24",
+      "sourcesC": "c1:5af8309f45aa5f7103ab939946353f3e2056adcee1f6ceca3797eaeab2154bf5",
+      "contentHash": "c606e4572e194dcc5577f20d5079e8bbb612a53112ab7f81946f31987ab1b069"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "kind": "claim",
+      "objectId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "scope": "incident",
+      "autonomy": "orchestrated",
+      "id": "cl_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "subjectIds": [
+        "sj_01JGGGGGGGGGGGGGGGGGGGGG01"
+      ],
+      "predicate": "ai-assisted",
+      "claimantId": "sj_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "claimantRole": "security-vendor",
+      "statedAt": "2026-04-10",
+      "hedges": [
+        "not-independently-verified"
+      ],
+      "evidenceType": "security-vendor",
+      "seq": 7,
+      "prevHash": "c606e4572e194dcc5577f20d5079e8bbb612a53112ab7f81946f31987ab1b069",
+      "verbatimC": "c1:f5a672e6646d7ff01cba70bc931eaa57368e7b140d019222d2a017bf11bcacca",
+      "sourcesC": "c1:46e4bc10a859eb2a6742d52ff9a69218beeecbe38f3211303e844236b1e2f2aa",
+      "contentHash": "afd92ffd893adcbd631b1668ea1916eff0699f5421df339772fe466dd2b80d01"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "kind": "claim",
+      "objectId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "scope": "incident",
+      "autonomy": "orchestrated",
+      "id": "cl_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "subjectIds": [
+        "sj_01JGGGGGGGGGGGGGGGGGGGGG01"
+      ],
+      "predicate": "ai-assisted",
+      "claimantId": "sj_01JGGGGGGGGGGGGGGGGGGGGG05",
+      "claimantRole": "government",
+      "statedAt": "2026-05-01",
+      "hedges": [],
+      "evidenceType": "government-advisory",
+      "seq": 8,
+      "prevHash": "afd92ffd893adcbd631b1668ea1916eff0699f5421df339772fe466dd2b80d01",
+      "verbatimC": "c1:5a4b676fb6c10490bd28b5840b32032bbb056ba20de516331fccf7f11bb956d7",
+      "sourcesC": "c1:5b757c858ee501740411b36195a2c4347cafd25231eb1bc157fa72663d0ead8d",
+      "contentHash": "aec65cf0cc4837e798b020929a4bda97e2dc4d498e37c8860d59f0005e6a9a1f"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "kind": "claim",
+      "objectId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "scope": "incident",
+      "autonomy": "autonomous",
+      "id": "cl_01JGGGGGGGGGGGGGGGGGGGGG03",
+      "recordedAt": "2026-11-20T09:00:00.000Z",
+      "subjectIds": [
+        "sj_01JGGGGGGGGGGGGGGGGGGGGG01"
+      ],
+      "predicate": "ai-agent-unauthorized-action",
+      "claimantId": "sj_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "claimantRole": "evaluator",
+      "statedAt": "2026-06-01",
+      "hedges": [
+        "not-independently-verified"
+      ],
+      "evidenceType": "model-vendor-firstparty",
+      "agentAction": {
+        "context": "test-escape",
+        "harmedParty": "third-party",
+        "outcome": "completed",
+        "actionKinds": [
+          "unauthorized-access"
+        ],
+        "deployerId": "sj_01JGGGGGGGGGGGGGGGGGGGGG03",
+        "evaluatorId": "sj_01JGGGGGGGGGGGGGGGGGGGGG02",
+        "disclosedIncidentCount": 1
+      },
+      "seq": 9,
+      "prevHash": "aec65cf0cc4837e798b020929a4bda97e2dc4d498e37c8860d59f0005e6a9a1f",
+      "verbatimC": "c1:37525370a4d77b2dca172b3aa46049281e59a586cb26a0d221211c4d659157bc",
+      "sourcesC": "c1:c1eae282dfc68c20b001e92921fe67eec2e49ffb61fd7b256931cdc98c32b4fc",
+      "contentHash": "e559a320253d0ca261d4311efcdd1550788e4f0b2e8739ae6646bd6313fa5d8b"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "dp_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "kind": "dispute",
+      "recordedAt": "2026-12-02T09:00:00.000Z",
+      "targetId": "cl_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "partyId": "sj_01JGGGGGGGGGGGGGGGGGGGGG03",
+      "seq": 10,
+      "prevHash": "e559a320253d0ca261d4311efcdd1550788e4f0b2e8739ae6646bd6313fa5d8b",
+      "statementC": "c1:81a7d2b481fc2790338f7f351c4387d54f6205aa9bd7f829c84d843dc6eae4f4",
+      "sourcesC": "c1:2626161e7eaa69c4bd6ecce103bb451451ee98ce9cfbfe85ff219ebb040ae2ed",
+      "contentHash": "f963c72569ee08505448ba5a9c7d673a0317318fa4678538e45efc7280fe1340"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "kind": "hack",
+      "recordedAt": "2026-12-02T09:00:00.000Z",
+      "hackType": "theft",
+      "occurred": {
+        "from": "2026-08-15"
+      },
+      "firstDisclosedAt": {
+        "from": "2026-08-20"
+      },
+      "sector": "crypto",
+      "country": "multi",
+      "victimClass": "organisation",
+      "campaignAnchors": {},
+      "inclusionBasis": [],
+      "seq": 11,
+      "prevHash": "f963c72569ee08505448ba5a9c7d673a0317318fa4678538e45efc7280fe1340",
+      "titleC": "c1:c3424a50b69fb1666afac6da21c716b4669a0f925ec8983fc2c74f4f2e93c15a",
+      "summaryC": "c1:3cbb87917734c813084ae8bd06771a8d323bd01663398b8d11fcb970c7d156a1",
+      "victimC": "c1:bb54fdd3f1da7099716b51820a9f55c346024e8b23c6fe1651f0a76b8231038a",
+      "sourcesC": "c1:e1f8413b2182be4363eae3f9f362048cc5c78144bd90fb6778fcfb573a29edfd",
+      "contentHash": "237773acd5b6c263c1ebfee9a52fcc55d3a01de630d712d997145c7df9720873"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "kind": "claim",
+      "objectId": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "scope": "incident",
+      "autonomy": "assisted",
+      "id": "cl_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "recordedAt": "2026-12-02T09:00:00.000Z",
+      "subjectIds": [
+        "sj_01JGGGGGGGGGGGGGGGGGGGGG01"
+      ],
+      "predicate": "ai-targeted",
+      "claimantId": "sj_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "claimantRole": "security-vendor",
+      "statedAt": "2026-08-25",
+      "hedges": [
+        "statement-via-press"
+      ],
+      "evidenceType": "journalist-inference",
+      "seq": 12,
+      "prevHash": "237773acd5b6c263c1ebfee9a52fcc55d3a01de630d712d997145c7df9720873",
+      "verbatimC": "c1:f2bec10e5bcba743fc86ab880eca58344a774deadde180f7208e17dca5201104",
+      "sourcesC": "c1:be2f11ee6883b1917bfc3b40e37b72f8194c6ef934958d53624c020a68a0aad5",
+      "contentHash": "fd509a980fdd74aaecc4ff7f6e11f64bc1e68024c4541b62587923d29600b3c4"
+    },
+    {
+      "schema": "ledger-v1",
+      "provenance": [],
+      "refs": [],
+      "id": "wd_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "kind": "withdrawal",
+      "recordedAt": "2026-12-02T09:00:00.000Z",
+      "withdraws": [
+        {
+          "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+          "fieldPath": "/titleC",
+          "c": "c1:c3424a50b69fb1666afac6da21c716b4669a0f925ec8983fc2c74f4f2e93c15a"
+        }
+      ],
+      "basis": "editorial",
+      "seq": 13,
+      "prevHash": "fd509a980fdd74aaecc4ff7f6e11f64bc1e68024c4541b62587923d29600b3c4",
+      "contentHash": "0b384752ada8f74e1322b45e27b45985ea2a8aef5f90f26dd3f30b2f3be14feb"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "2026-11-20",
+      "firstSeq": 0,
+      "seq": 9,
+      "recordCount": 10,
+      "headHash": "e559a320253d0ca261d4311efcdd1550788e4f0b2e8739ae6646bd6313fa5d8b",
+      "prevCheckpointHash": null,
+      "computedAt": "2026-11-21T00:10:00.000Z"
+    }
+  ],
+  "reveals": [
+    {
+      "c": "c1:c6b6c8aeda57bbef46114357b547f971ddfdf7f8dc221dbb43da1eb6771b0dfe",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/titleC",
+      "salt": "a934199edba6a8f15461d920f1f195d81cdba4822fbaa80359116f240f6be6b9",
+      "value": "Fictional Motors intrusion",
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:5c27fd04486d82b3e7d4738b5584116ed120cd6a71d6dbede2efb9514295edf5",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/summaryC",
+      "salt": "47eeda6737c317a8a4d0c62ce7c3035b0854123b8492944e6a9f22f21858a2a4",
+      "value": "An invented intrusion at an invented automaker, used to preview the page.",
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:45554d47abfb35bd708d73d19c927b311a8434a162d2a1f322216c6c051aad24",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/victimC",
+      "salt": "b0bcf1c1790e538d94b50a0b74f35033e5bd1d248b449dfb07b68c6b6b730bbe",
+      "value": {
+        "name": "Fictional Motors",
+        "orgDomain": "fictional-motors.example.com"
+      },
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:5af8309f45aa5f7103ab939946353f3e2056adcee1f6ceca3797eaeab2154bf5",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/sourcesC",
+      "salt": "ecf5fb478540ce5c08da2870d8f7b118174863babb76920370767c22e25e16d5",
+      "value": [
+        {
+          "sourceId": "example-gov",
+          "url": "https://agency.example.gov/fictional-release",
+          "title": "Fictional release",
+          "publishedAt": "2026-04-02"
+        }
+      ],
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:f5a672e6646d7ff01cba70bc931eaa57368e7b140d019222d2a017bf11bcacca",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/verbatimC",
+      "salt": "34dc4c980551b9dc158fcff2bb427a6eac90de1bfcd0cfced05d1212a5586d22",
+      "value": "we observed model-written tooling in the intrusion chain",
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:46e4bc10a859eb2a6742d52ff9a69218beeecbe38f3211303e844236b1e2f2aa",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/sourcesC",
+      "salt": "5c28e561c806442ee4a87ac291f17bfc84a6c2bb11b8296d5f1ac42ad2744987",
+      "value": [
+        {
+          "sourceId": "example-vendor",
+          "url": "https://blog.vendor-one.example.com/fictional-report"
+        }
+      ],
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:5a4b676fb6c10490bd28b5840b32032bbb056ba20de516331fccf7f11bb956d7",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "fieldPath": "/verbatimC",
+      "salt": "27cdbef41010a581f881083bbc9d467b94c0321da1dcf098287f9e569f84fda1",
+      "value": "the actor used a commercial model to draft scripts",
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:5b757c858ee501740411b36195a2c4347cafd25231eb1bc157fa72663d0ead8d",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "fieldPath": "/sourcesC",
+      "salt": "aca991fdd05cab207538db8b9bea73db3e46fb19c1d429d9b69ccef2619246cd",
+      "value": [
+        {
+          "sourceId": "example-gov",
+          "url": "https://agency.example.gov/fictional-advisory"
+        }
+      ],
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:37525370a4d77b2dca172b3aa46049281e59a586cb26a0d221211c4d659157bc",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG03",
+      "fieldPath": "/verbatimC",
+      "salt": "c6de2d8189fedaa515a9bf51a07f711f5feffdc0b4eee9ad1e0bd1308bd13e04",
+      "value": "the run reached a system outside the test",
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:c1eae282dfc68c20b001e92921fe67eec2e49ffb61fd7b256931cdc98c32b4fc",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG03",
+      "fieldPath": "/sourcesC",
+      "salt": "a48d0c0d1c55779edcb2d3fe6ce6f2960e6a8f36a1a116e20216a288151b0117",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-post"
+        }
+      ],
+      "revealedAt": "2026-11-20T09:00:00.000Z"
+    },
+    {
+      "c": "c1:81a7d2b481fc2790338f7f351c4387d54f6205aa9bd7f829c84d843dc6eae4f4",
+      "recordId": "dp_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/statementC",
+      "salt": "838168badca0b86822b817be87c6f651c03178f0292224da1923136c8a23e9c8",
+      "value": "We dispute the characterisation of this tooling.",
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:2626161e7eaa69c4bd6ecce103bb451451ee98ce9cfbfe85ff219ebb040ae2ed",
+      "recordId": "dp_01JGGGGGGGGGGGGGGGGGGGGG01",
+      "fieldPath": "/sourcesC",
+      "salt": "b390a3cf0cfdf4dc8ec79fd77c3b37ca7485f56ec9cc102792f1e89aa01fd818",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-reply"
+        }
+      ],
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:3cbb87917734c813084ae8bd06771a8d323bd01663398b8d11fcb970c7d156a1",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "fieldPath": "/summaryC",
+      "salt": "087f086db290ed307b5e8a7f3e3abe1b29d3574542f2f6a3c53315a5f07e55e7",
+      "value": "An invented theft from an invented exchange.",
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:bb54fdd3f1da7099716b51820a9f55c346024e8b23c6fe1651f0a76b8231038a",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "fieldPath": "/victimC",
+      "salt": "403052f600d8693f9c19940f2f156117186bb8c93fadc32faeac279f9b90e71d",
+      "value": {
+        "name": "Example Exchange"
+      },
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:e1f8413b2182be4363eae3f9f362048cc5c78144bd90fb6778fcfb573a29edfd",
+      "recordId": "hk_01JGGGGGGGGGGGGGGGGGGGGG02",
+      "fieldPath": "/sourcesC",
+      "salt": "8ebb09e19af9053eabce4ff4874598b1637a74e0601a2266b941507c88e2d036",
+      "value": [
+        {
+          "sourceId": "example-gov",
+          "url": "https://agency.example.gov/fictional-theft"
+        }
+      ],
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:f2bec10e5bcba743fc86ab880eca58344a774deadde180f7208e17dca5201104",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "fieldPath": "/verbatimC",
+      "salt": "330299ecb0545827d00071ca7ef87e5ac5437930d27346d1cdb046ce2dddf2b1",
+      "value": "the thieves appeared to probe the exchange's own assistant (altered)",
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    },
+    {
+      "c": "c1:be2f11ee6883b1917bfc3b40e37b72f8194c6ef934958d53624c020a68a0aad5",
+      "recordId": "cl_01JGGGGGGGGGGGGGGGGGGGGG04",
+      "fieldPath": "/sourcesC",
+      "salt": "e8d116834e9e4f2db2fa732cef5923ab6ea022bb652c5ce1e6dabd850e2d6d6a",
+      "value": [
+        {
+          "sourceId": "example-press",
+          "url": "https://press.example.org/fictional-theft-story"
+        }
+      ],
+      "revealedAt": "2026-12-02T09:00:00.000Z"
+    }
+  ]
+}
