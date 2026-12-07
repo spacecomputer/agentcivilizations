@@ -26,7 +26,9 @@ export default function NotFound() {
         Nothing has been removed. Entries are never deleted here — a wrong one
         is superseded by a correction and both stay on the record — so a page
         that is missing was never at this address, rather than taken down from
-        it.
+        it. (The one exception is the separate hack ledger, where the text of a
+        record can be withdrawn on a legal or privacy request; the record and
+        its hash stay.)
       </p>
       <div className="rule-double" />
 

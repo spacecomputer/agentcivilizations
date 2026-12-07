@@ -235,7 +235,11 @@ export default function AboutPage() {
         mistake, the correction, and the timing all remain public, and the
         retraction is sealed and anchored exactly like the error it corrects.
         Only a maintainer can issue one, through an authenticated endpoint,
-        and every attempt is logged.
+        and every attempt is logged. The separate hack ledger works the same
+        way for records, with one addition: the revealed text of a record (a
+        title, summary, victim description or quotation) can be withdrawn on
+        a legal, privacy or copyright request. The withdrawal is itself a
+        public entry in the chain, and the record, its hash and its seal stay.
       </p>
 
       <h3>Where files sit on the map</h3>
