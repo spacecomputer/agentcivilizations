@@ -192,7 +192,7 @@ Order constraints: deploy functions before the `/api/ledger/**` rewrite reaches 
 
 **M, the first mint (needs counsel, your approval and `--phase mint`)**
 
-- **M1.** Governance commit: the `LICENSE-LEDGER` Effective date and its hash file, the counsel-approved wording, and the signed tag `license-ledger-v1`. Fill `private/gate/*`, run `--mark-reviewed` and `--mark-frozen`, then `preflight.mjs --phase mint`.
+- **M1.** Governance commit: run `node scripts/ledger/governance.mjs --date YYYY-MM-DD` (stamps the `LICENSE-LEDGER` Effective date, pins its hash in `scripts/ledger/license-ledger.sha256`, writes `private/gate/license-ledger.json`, prints the signed-tag command), then the counsel-approved wording, and the signed tag `license-ledger-v1`. Fill `private/gate/*`, run `--mark-reviewed` and `--mark-frozen`, then `preflight.mjs --phase mint`.
 - **M2.** Mint one record per call: preview, approve, dry run, then `--write` with the production flags. Order: charter, subjects, hacks, claims. After each, `npx @agent-civilizations/verify --ledger` (or the local build) must exit 0.
 - **M3.** The day after, once 00:25 has sealed: `verify --ledger --checkpoint <day>` exits 0 from a machine that is not yours. Only then publish `verify@0.2.0` (`--tag next`, clean-room test, promote to `latest`; rollback is `npm dist-tag add @agent-civilizations/verify@0.1.0 latest`).
 

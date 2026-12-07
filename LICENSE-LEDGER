@@ -1,0 +1,118 @@
+# The register's ledger data
+
+Version 1. Effective: [YYYY-MM-DD, set at the governance commit]
+
+This file governs the hack ledger: the records in the `ledger` collection and
+everything published from them. It adds terms for that ledger and is read
+together with LICENSE-DATA, which is unchanged and continues to apply to
+everything it covered when it was published. Nothing here withdraws,
+relicenses or adds a condition to anything LICENSE-DATA covers. Where both
+files reach the same item of the register's own wording, the more permissive
+grant applies. In this file, a "record" is a record in the `ledger`
+collection.
+
+## 1. What is ours: CC0
+
+The register's own contributions in the ledger are released under Creative
+Commons CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). That waives our rights
+to the fullest extent the law allows and, where a waiver is not effective,
+licenses them as CC0 1.0 provides. They are:
+
+- the wording the register wrote: record titles and summaries, and
+  descriptors;
+- the identifiers it assigned, and the groupings, categories, confidence,
+  grades, scopes, roles and other judgments it made;
+- structural and derived data: recording dates, sequence numbers, hashes,
+  commitments, checkpoints, Merkle roots, inclusion proofs and snapshot
+  manifests;
+- facts the register restated in its own words from a single published
+  document, such as a report, filing, advisory or article. We claim no rights
+  in the facts themselves and waive whatever rights we hold in our wording.
+  We do not warrant that no one else holds rights in them. Values taken from
+  a database or dataset are never in this category; they carry a provenance
+  item.
+
+You may copy, modify, distribute and use these, including commercially,
+without asking and without attribution. We would rather you credited the
+register, so that your readers can check it, but that is a courtesy and not a
+condition.
+
+A commitment (a value beginning `c1:`) is ours. The text it commits to is not
+published under this file unless and until it is revealed, and section 3 says
+who owns it.
+
+## 2. Earlier dedications stand
+
+CC0 is irrevocable. This file adds rules for a kind of data the register did
+not hold before. It does not narrow anything the register has already
+released. Dedications already made stand as they were made.
+
+This file is version 1. A change to these terms would be published as a new
+file and would not reach records made under this one.
+
+## 3. What is not ours, and how each field says so
+
+Every record carries a `provenance` list inside its hash. Each item names a
+field, the source its content came from, and the register's record of that
+source's licence when the record was made. For a quotation, the item says
+whose text the commitment commits to. The commitment value is ours under
+section 1 and the quoted text is not.
+
+A field with no item is one the register wrote or derived itself. We make no
+statement about rights held by others. Where our record of a source's licence
+differs from the source's own terms, the source's own terms control. If an
+item is wrong, we retract the record and publish a corrected one. The
+retracted record stays in the chain; please use the corrected one.
+
+- Values from open databases and government works keep the terms under which
+  the source published them. Nothing in section 1 changes those terms. If you
+  redistribute such a value, keep the attribution, notices and licence text
+  that its source requires. Our source policy
+  (docs/SOURCE-POLICY.md in https://github.com/spacecomputer/agentcivilizations)
+  records, for each source that requires one, the licence we read and the
+  attribution line. If a source's licence changes, we add a new source id. We
+  include that line where we show or export such a value. We cannot ensure
+  that copies made by others carry it.
+- Quotations, meaning verbatim passages from reports and statements, belong
+  to their authors to the extent they are protected. We include them to show
+  what was said and to link to the source. We grant no rights in them.
+  Whether you may reuse them depends on the law that applies to you.
+- Statements submitted by parties to a dispute, and other third-party
+  contributions, remain their authors' and are published under the terms
+  stated where they are submitted.
+- Some sources we only link to: non-commercial, share-alike,
+  all-rights-reserved or unlicensed sources. We record a link and the
+  publication date. No other value or wording of theirs enters a record.
+- Some sources we do not use at all, because their terms do not permit what
+  we would need to do with their data. Nothing of theirs, not even a link,
+  enters a record.
+- Names, marks and logos of others remain theirs, and CC0 does not license
+  them. This file is a copyright licence. It does not clear privacy,
+  publicity or data-protection rights that may apply to data about people.
+
+## 4. Withdrawn text
+
+Some fields are published as a commitment (a salted hash of the text), with
+the text served separately. We may stop serving that text, for example after
+a legal request, a privacy or erasure request, a copyright notice or a
+complaint about accuracy. The withdrawal is recorded as an entry in the
+chain, which may follow the removal of the text. The commitment and the
+record of the source stay in the chain.
+
+Copies taken before a withdrawal may still exist. This file is a copyright
+licence only. It gives you no right to process personal data or to publish
+withdrawn quotations, it does not override a court order or the law that
+applies to you, including data-protection law, and it places no condition on
+the CC0 rights in section 1. We ask you to remove withdrawn text when you
+learn of the withdrawal. That is a request, not a condition of this file.
+
+## 5. No warranty
+
+The register's data is provided as it is, without warranty of any kind, to the
+fullest extent the law allows. Check the original source before you rely on a
+value.
+
+## 6. Code
+
+The code is MIT. See LICENSE.

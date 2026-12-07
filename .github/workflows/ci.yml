@@ -47,6 +47,7 @@ jobs:
           key: firebase-emulators-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
           restore-keys: firebase-emulators-${{ runner.os }}-
       - run: node scripts/ledger/lib.test.mjs
+      - run: node scripts/ledger/governance.test.mjs
       - run: node scripts/ledger/withdraw.test.mjs
       # rules-check exercises the real firestore.rules; the dry run uses the
       # Admin SDK and so does not.
