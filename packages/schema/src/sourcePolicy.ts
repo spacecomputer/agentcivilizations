@@ -119,8 +119,9 @@ export function isLinkOnly(p: SourcePolicyEntry): boolean {
 
 const SINCE = "2026-12-06";
 const READ = "2026-12-04"; // the memo's read-only check of the cited terms pages
+const REREAD = "2026-12-11"; // terms of each row below re-read after the format freeze (current terms pages, read-only)
 
-const vendor = (id: string, name: string, host: string[], url: string): SourcePolicyEntry => ({
+const vendor = (id: string, name: string, host: string[], url: string, checkedAt: string = READ, linkOnly = false): SourcePolicyEntry => ({
   id,
   name,
   hosts: host,
@@ -129,10 +130,12 @@ const vendor = (id: string, name: string, host: string[], url: string): SourcePo
   licenceUrl: url,
   contractBarsRepublication: false,
   titleAllowed: false,
-  allowed: ["own", "quote", "link"],
-  checkedAt: READ,
+  allowed: linkOnly ? ["link"] : ["own", "quote", "link"],
+  checkedAt,
   since: SINCE,
-  notes: "No licence statement read; facts restated in our words, quotes are commitments.",
+  notes: linkOnly
+    ? "Link only. Re-read 2026-12-11: no terms we could read support quoting or restating from this source, so a link is all we keep."
+    : "No licence statement read; facts restated in our words, quotes are commitments.",
 });
 
 export const SOURCE_POLICY: SourcePolicyEntry[] = [
@@ -146,7 +149,7 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     contractBarsRepublication: false,
     titleAllowed: false,
     allowed: ["open-db-value", "link"],
-    checkedAt: READ,
+    checkedAt: REREAD,
     since: SINCE,
     notes: "QIDs go in victimC (committed), never in a clear field.",
   },
@@ -160,7 +163,7 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     contractBarsRepublication: false,
     titleAllowed: true,
     allowed: ["own", "quote", "link"],
-    checkedAt: READ,
+    checkedAt: REREAD,
     since: SINCE,
     notes: "CISA KEV may become a separate database row.",
   },
@@ -174,7 +177,7 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     contractBarsRepublication: false,
     titleAllowed: false,
     allowed: ["own", "quote", "link"],
-    checkedAt: READ,
+    checkedAt: REREAD,
     since: SINCE,
     notes: "OGL applies where stated. The AISI page carries no licence statement, so restate facts only.",
   },
@@ -191,7 +194,7 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     neverRead: ["Description", "Attribution"],
     contractBarsRepublication: false,
     allowed: ["open-db-value", "link"],
-    checkedAt: READ,
+    checkedAt: REREAD,
     since: SINCE,
     notes: "Per-value display is the register's own stricter choice than HIBP's request.",
   },
@@ -207,7 +210,7 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     titleAllowed: false,
     contractBarsRepublication: false,
     allowed: ["open-db-value", "link"],
-    checkedAt: READ,
+    checkedAt: REREAD,
     since: SINCE,
     notes: "Structured values only. Attribution wording to be confirmed by the owner before it is emitted.",
   },
@@ -273,13 +276,13 @@ export const SOURCE_POLICY: SourcePolicyEntry[] = [
     since: SINCE,
     notes: "Not re-read. Link-only until read and a NOTICE ships with exports.",
   },
-  vendor("anthropic", "Anthropic", ["anthropic.com"], "https://www.anthropic.com/"),
-  vendor("openai", "OpenAI", ["openai.com"], "https://openai.com/"),
-  vendor("huggingface", "Hugging Face", ["huggingface.co"], "https://huggingface.co/"),
-  vendor("google-ai", "Google AI", ["ai.google"], "https://ai.google/"),
-  vendor("bloomberg", "Bloomberg", ["bloomberg.com"], "https://www.bloomberg.com/"),
-  vendor("bleepingcomputer", "BleepingComputer", ["bleepingcomputer.com"], "https://www.bleepingcomputer.com/"),
-  vendor("therecord-media", "The Record", ["therecord.media"], "https://therecord.media/"),
+  vendor("anthropic", "Anthropic", ["anthropic.com"], "https://www.anthropic.com/", REREAD),
+  vendor("openai", "OpenAI", ["openai.com"], "https://openai.com/", REREAD),
+  vendor("huggingface", "Hugging Face", ["huggingface.co"], "https://huggingface.co/", REREAD),
+  vendor("google-ai", "Google AI", ["ai.google"], "https://ai.google/", REREAD),
+  vendor("bloomberg", "Bloomberg", ["bloomberg.com"], "https://www.bloomberg.com/", READ, true),
+  vendor("bleepingcomputer", "BleepingComputer", ["bleepingcomputer.com"], "https://www.bleepingcomputer.com/", READ, true),
+  vendor("therecord-media", "The Record", ["therecord.media"], "https://therecord.media/", READ, true),
   {
     id: "hackmageddon",
     name: "Hackmageddon",
