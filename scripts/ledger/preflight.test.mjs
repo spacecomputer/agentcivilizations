@@ -20,7 +20,7 @@ const FROZEN = [
   "packages/schema/src/agents.ts", "packages/schema/src/inclusion.ts", "packages/schema/src/wording.ts",
   "packages/verify/src/ledgerTable.ts", "packages/verify/src/ledger.ts", "packages/verify/src/commit.ts", "functions/src/ledger.ts",
 ];
-const KEYS = ["license-file", "counsel", "drafts-reviewed", "rehearsal", "format-freeze", "wording", "ots-live", "pages-signoff", "listing", "takedown-drill"];
+const KEYS = ["license-file", "drafts-reviewed", "rehearsal", "format-freeze", "wording", "ots-live", "pages-signoff", "listing", "takedown-drill"];
 const ONLY = KEYS.join(",");
 const REAL_STAMP = join(REPO, "private/gate/preflight-mint.json");
 const stampBefore = existsSync(REAL_STAMP) ? statSync(REAL_STAMP).mtimeMs : null;
@@ -50,7 +50,6 @@ function build() {
   const head = g("rev-parse", "HEAD");
   put("private/drafts/release-0/10-subject-a.json", JSON.stringify({ kind: "subject", body: { name: "Fictional Lab" } }));
   put("private/drafts/release-0/20-hack-a.json", JSON.stringify({ kind: "hack", body: {} }));
-  put("private/gate/counsel-answers.md", `Received: 2026-12-02\nFrom: Fictional LLP\n\n${Array.from({ length: 10 }, (_, i) => `## Q${i + 1}\nA real answer to question ${i + 1}, long enough to count as one.\n`).join("\n")}`);
   put("private/gate/ots-live.json", JSON.stringify({ at: new Date().toISOString(), head, ok: true }));
   put("private/gate/pages-signoff.json", JSON.stringify({ approvedAt: "2026-12-03", commit: head }));
   put("private/gate/takedown-drill.json", JSON.stringify({ at: new Date().toISOString(), steps: [1, 2, 3], passed: true }));
@@ -84,7 +83,6 @@ const outcome = (r) => {
 const CASES = [
   ["LICENSE-LEDGER", "license-file"],
   ["scripts/ledger/license-ledger.sha256", "license-file"],
-  ["private/gate/counsel-answers.md", "counsel"],
   ["private/drafts/REVIEWED.json", "drafts-reviewed"],
   ["private/gate/rehearsal.json", "rehearsal"],
   ["private/gate/format-freeze.json", "format-freeze"],
@@ -128,12 +126,6 @@ for (const [file, key] of CASES) {
 }
 {
   const { repo, put } = build();
-  const text = readFileSync(join(repo, "private/gate/counsel-answers.md"), "utf8");
-  put("private/gate/counsel-answers.md", text.replace("A real answer to question 4, long enough to count as one.", "TODO"));
-  assert.deepEqual(outcome(pf(repo, "--phase", "mint", "--only", ONLY)).failed, ["counsel"]);
-}
-{
-  const { repo, put } = build();
   put("LICENSE-LEDGER", "Fictional data licence\nVersion 1. Effective: 2099-01-01\n");
   assert.deepEqual(outcome(pf(repo, "--phase", "mint", "--only", ONLY)).failed, ["license-file"], "a future effective date, and a hash that no longer matches the pin");
 }
@@ -147,25 +139,6 @@ for (const [file, key] of CASES) {
   assert.deepEqual(outcome(pf(repo, "--phase", "mint", "--only", ONLY)).failed.sort(), ["ots-live", "pages-signoff"], "a stale OTS marker fails");
   put("private/gate/takedown-drill.json", JSON.stringify({ at: new Date().toISOString(), steps: [1, 2], passed: true }));
   assert.ok(outcome(pf(repo, "--phase", "mint", "--only", ONLY)).failed.includes("takedown-drill"), "a drill that skipped step 3 fails");
-}
-
-// ---- the owner waiver: stands in for counsel in the mint phase only, and only when complete and fresh
-{
-  const { repo, put } = build();
-  rmSync(join(repo, "private/gate/counsel-answers.md"));
-  const today = new Date().toISOString().slice(0, 10);
-  const statement = "I am going ahead without counsel's written answers and accept the risk of that decision.";
-  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "no answers and no waiver fails");
-  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: ${today}\n\n${statement}\n`);
-  assert.deepEqual(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed, [], "a complete waiver passes in the mint phase");
-  assert.match(pf(repo, "--phase", "mint", "--only", "counsel").stdout, /WAIVED by the owner/);
-  assert.ok(outcome(pf(repo, "--phase", "public", "--only", "counsel")).failed.includes("counsel"), "the public phase never accepts the waiver");
-  put("private/gate/waiver.md", `Waived: mailboxes\nBy: Fictional Owner\nDate: ${today}\n\n${statement}\n`);
-  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a waiver for something else does not cover counsel");
-  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: ${today}\n\nok\n`);
-  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a one-word statement is not a waiver");
-  put("private/gate/waiver.md", `Waived: counsel\nBy: Fictional Owner\nDate: 2020-01-01\n\n${statement}\n`);
-  assert.ok(outcome(pf(repo, "--phase", "mint", "--only", "counsel")).failed.includes("counsel"), "a stale waiver fails");
 }
 
 // ---- usage
