@@ -21,7 +21,7 @@ export const BACKUP_KEEP_DAYS = 365;
 export const BACKUP_EXCLUDED: readonly string[] = ["ledgerReveals"];
 
 /** The only collections of the hack ledger namespace that a backup may include. */
-export const BACKUP_LEDGER_ALLOWED: readonly string[] = ["ledger", "ledgerHead", "ledgerCheckpoints"];
+export const BACKUP_LEDGER_ALLOWED: readonly string[] = ["ledger", "ledgerHead", "ledgerCheckpoints", "ledgerRuns"];
 
 /**
  * Names that are out by pattern, so a future staging, draft or mistyped

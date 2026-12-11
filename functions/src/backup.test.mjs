@@ -9,8 +9,8 @@ assert.throws(() => pickCollections([]), /empty list/);
 assert.throws(() => pickCollections(["ledgerReveals"]), /empty list/, "only-excluded is empty too");
 // Pattern and allow-list: a differently named cleartext store stays out too.
 assert.deepEqual(
-  pickCollections(["events", "roots", "ledger", "ledgerHead", "ledgerCheckpoints", "ledgerReveals", "ledgerRevealsStaging", "ledgerDrafts", "LedgerReveals2", "hackDrafts", "pendingReveal", "pending", "civilizations"]),
-  ["civilizations", "events", "ledger", "ledgerCheckpoints", "ledgerHead", "pending", "roots"],
+  pickCollections(["events", "roots", "ledger", "ledgerHead", "ledgerCheckpoints", "ledgerReveals", "ledgerRevealsStaging", "ledgerDrafts", "LedgerReveals2", "hackDrafts", "pendingReveal", "pending", "civilizations", "ledgerRuns"]),
+  ["civilizations", "events", "ledger", "ledgerCheckpoints", "ledgerHead", "ledgerRuns", "pending", "roots"],
 );
 assert.throws(() => pickCollections(["ledgerRevealsStaging", "ledgerDrafts"]), /empty list/);
 assert.equal(backupPrefix("2026-12-06"), "gs://agent-civilizations-firestore-backups/2026-12-06");
